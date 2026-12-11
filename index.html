@@ -150,6 +150,18 @@ table.sh-lines td.n,table.sh-lines th.n{text-align:left;font-variant-numeric:tab
 .seg{display:inline-flex;border:1px solid var(--hair);border-radius:6px;overflow:hidden}
 .seg button{min-height:42px;padding:0 14px;border:0;background:#fff;font:inherit;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+/* ===== بحث وفرز وطباعة بلوتوث ===== */
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:40px;padding:0 12px;border:1px solid var(--hair);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;
+  color:var(--ink2);cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+.count{color:var(--ink2);font-size:12.5px;margin:0 0 8px}
+.btstate{font-size:12.5px;color:var(--ink2);margin:8px 0 0}
+.btstate b{color:var(--ink)}
+.btstate.bad{color:var(--red)}
+canvas.receiptprev{width:100%;max-width:300px;border:1px solid var(--hair);border-radius:4px;background:#fff;display:block;margin:8px 0 0}
+
 @media print{
   html,body{background:#fff !important}
   h1,.fact,.intro,#nav,#banner,footer,.sh-toolbar,.noprint,.files-chrome{display:none !important}
@@ -269,6 +281,34 @@ function countWord(n, one, two, few){
 }
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
+/* بحث مرن: بيتجاهل الهمزات والتشكيل والمسافات الزيادة، وبيحوّل الأرقام العربي */
+function norm(s){
+  return String(s == null ? '' : s).toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, '')
+    .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+    .replace(/\u0649/g, '\u064A')
+    .replace(/\u0629/g, '\u0647')
+    .replace(/\u0624/g, '\u0648')
+    .replace(/\u0626/g, '\u064A')
+    .replace(/\s+/g, ' ').trim();
+}
+function normDigits(s){
+  return String(s == null ? '' : s)
+    .replace(/[\u0660-\u0669]/g, function(d){ return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)); })
+    .replace(/[\u06F0-\u06F9]/g, function(d){ return String('\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)); });
+}
+function matches(hay, q){
+  var words = normDigits(norm(q)).split(' ').filter(Boolean);
+  if(!words.length) return true;
+  var h = norm(hay) + ' ' + normDigits(hay);
+  for(var i = 0; i < words.length; i++){ if(h.indexOf(words[i]) < 0) return false; }
+  return true;
+}
+function cash(v){ var r = Math.round(num(v)*100)/100; return r.toLocaleString('en-US',{maximumFractionDigits:2}); }
+function chip(act, val, label, on){
+  return '<button class="chip" data-act="' + act + '" data-val="' + esc(val) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + label + '</button>';
+}
+
 /* =========================================================================
    حالة الواجهة
    ========================================================================= */
@@ -276,7 +316,8 @@ var ui = {
   screen:'store', storeQuery:'', editing:null, deleting:null, customerQuery:'', openCustomer:null,
   paying:null, saleCustomer:null, saleQuery:'', cart:{}, showBackup:false, restoring:false,
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
-  invoiceId:null, statementId:null, printSize:'80', lastScreen:'store'
+  invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
+  storeSort:'', storeFilter:'all'
 };
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
@@ -311,6 +352,7 @@ function render(){
   else if(ui.screen === 'statement') app.innerHTML = viewStatement();
   else app.innerHTML = viewSummary();
   window.scrollTo(0,0);
+  paintPreview();
 }
 
 /* =========================================================================
@@ -318,8 +360,14 @@ function render(){
    ========================================================================= */
 function viewStore(){
   var q = ui.storeQuery.trim();
-  var list = q ? db.products.filter(function(p){ return p.name.indexOf(q) >= 0; }) : db.products;
+  var list = db.products.filter(function(p){ return q ? matches(p.name, q) : true; });
+  if(ui.storeFilter === 'out') list = list.filter(function(p){ return p.price > 0 && p.stock <= 0; });
+  else if(ui.storeFilter === 'low') list = list.filter(function(p){ return p.price > 0 && p.stock > 0 && p.stock <= 5; });
+  if(ui.storeSort === 'desc') list = list.slice().sort(function(a,b){ return b.stock - a.stock; });
+  else if(ui.storeSort === 'asc') list = list.slice().sort(function(a,b){ return a.stock - b.stock; });
   var missing = db.products.filter(function(p){ return p.price <= 0; }).length;
+  var outCount = db.products.filter(function(p){ return p.price > 0 && p.stock <= 0; }).length;
+  var lowCount = db.products.filter(function(p){ return p.price > 0 && p.stock > 0 && p.stock <= 5; }).length;
   var out = '';
   if(ui.editing) out += productPanel();
   if(ui.deleting) out += deletePanel(ui.deleting);
@@ -327,16 +375,29 @@ function viewStore(){
          '<div class="stat"><span>قيمة المخزون</span><b>' + money(stockValue()) + '</b></div></div>';
   if(!ui.editing) out += '<button class="secondary" data-act="new-product">إضافة صنف جديد</button>';
   if(missing) out += '<p class="note">' + qty(missing) + ' صنف لسه من غير سعر. دوس «تعديل» قصاده وحط السعر والكمية.</p>';
-  if(db.products.length > 6){
-    out += '<label class="field" style="margin-top:14px"><span>دوّر على صنف</span>' +
-           '<input type="search" data-act="store-query" value="' + esc(ui.storeQuery) + '" placeholder="اسم الصنف"></label>';
+  out += '<div class="tools" style="margin-top:14px"><div class="chips">' +
+    chip('store-filter','all','الكل (' + qty(db.products.length) + ')', ui.storeFilter === 'all') +
+    chip('store-filter','out','خلصان (' + qty(outCount) + ')', ui.storeFilter === 'out') +
+    chip('store-filter','low','قرب يخلص (' + qty(lowCount) + ')', ui.storeFilter === 'low') +
+    '</div></div>';
+  out += '<div class="tools"><div class="chips">' +
+    chip('store-sort','','ترتيب المخزن', !ui.storeSort) +
+    chip('store-sort','desc','الأكثر كمية', ui.storeSort === 'desc') +
+    chip('store-sort','asc','الأقل كمية', ui.storeSort === 'asc') +
+    '</div></div>';
+  out += '<label class="field" style="margin:4px 0 8px"><span>دوّر على صنف</span>' +
+         '<input type="search" data-act="store-query" value="' + esc(ui.storeQuery) + '" placeholder="اسم الصنف"></label>';
+  if(q || ui.storeFilter !== 'all') out += '<p class="count">' + qty(list.length) + ' من ' + qty(db.products.length) + '</p>';
+  if(!list.length){
+    out += '<p class="empty">' + (q ? 'مفيش صنف بالاسم ده.' : (ui.storeFilter === 'out' ? 'مفيش صنف خلص.' : 'مفيش صنف قرب يخلص.')) + '</p>';
   }
-  if(!list.length){ out += '<p class="empty">مفيش صنف بالاسم ده.</p>'; }
   else{
     out += '<div>';
     list.forEach(function(p){
       var detail = p.price > 0 ? money(p.price) + ' · في المخزن ' + qty(p.stock) : 'من غير سعر';
-      var val = (p.price > 0 && p.stock === 0) ? '<span class="val red">خلص</span>' : '';
+      var val = '';
+      if(p.price > 0 && p.stock <= 0) val = '<span class="val red">خلص</span>';
+      else if(p.price > 0 && p.stock <= 5) val = '<span class="val quiet">قرب يخلص</span>';
       out += '<div class="prow">' +
              '<button class="pmain" data-act="edit-product" data-id="' + p.id + '">' +
              '<span class="name">' + esc(p.name) + '</span><span class="detail">' + detail + '</span></button>' +
@@ -380,16 +441,18 @@ function productPanel(){
    ========================================================================= */
 function viewCustomers(){
   var q = ui.customerQuery.trim();
-  var list = q ? db.customers.filter(function(c){ return c.name.indexOf(q) >= 0 || c.phone.indexOf(q) >= 0; }) : db.customers;
+  var list = q ? db.customers.filter(function(c){ return matches(c.name + ' ' + (c.phone || ''), q); }) : db.customers;
   var out = '';
   if(ui.openCustomer) out += customerPanel(ui.openCustomer);
   if(!ui.openCustomer && !ui.creatingCustomer) out += '<button class="secondary" data-act="new-customer">إضافة عميل</button>';
   if(ui.creatingCustomer) out += customerForm();
   if(!db.customers.length){ out += '<p class="empty">لسه مفيش عملاء. دوس «إضافة عميل» واكتب اسمه ورقمه.</p>'; return out; }
-  if(db.customers.length > 6){
+  if(db.customers.length){
     out += '<label class="field" style="margin-top:14px"><span>دوّر على عميل</span>' +
            '<input type="search" data-act="customer-query" value="' + esc(ui.customerQuery) + '" placeholder="الاسم أو الرقم"></label>';
+    if(q) out += '<p class="count">' + qty(list.length) + ' من ' + qty(db.customers.length) + '</p>';
   }
+  if(!list.length) out += '<p class="empty">مفيش عميل بالاسم أو الرقم ده.</p>';
   out += '<div>';
   list.forEach(function(c){
     var b = balance(c.id);
@@ -497,10 +560,12 @@ function viewInvoice(){
   var out = '<div class="sh-toolbar noprint">' +
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
     '<button class="primary" data-act="print">طباعة</button>' +
+    '<button class="secondary" data-act="bt-open">طباعة بلوتوث</button>' +
     '<span class="seg"><button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
     '<button data-act="set-size" data-size="a4" aria-pressed="' + (ui.printSize === 'a4') + '">A4</button></span>' +
     (c ? '<button class="ghost" data-act="open-statement" data-id="' + c.id + '">كشف حساب العميل</button>' : '') +
     '</div>';
+  if(bt.panel) out += btPanel();
   out += saleSheet(sale);
   out += '<div class="panel noprint"><div class="head"><b>دفع مع الفاتورة</b></div>' +
     '<p class="note" style="margin:0 0 10px">لو العميل دفع جزء مع الفاتورة، اكتبه هنا وهيظهر في الفاتورة والرصيد.</p>' +
@@ -541,9 +606,11 @@ function viewStatement(){
   var out = '<div class="sh-toolbar noprint">' +
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
     '<button class="primary" data-act="print">طباعة</button>' +
+    '<button class="secondary" data-act="bt-open">طباعة بلوتوث</button>' +
     '<span class="seg"><button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
     '<button data-act="set-size" data-size="a4" aria-pressed="' + (ui.printSize === 'a4') + '">A4</button></span>' +
     '</div>';
+  if(bt.panel) out += btPanel();
   return out + statementSheet(c);
 }
 
@@ -554,7 +621,7 @@ function viewSale(){
   var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0] || null;
   var sellable = db.products.filter(function(p){ return p.price > 0 && p.stock > 0; });
   var q = ui.saleQuery.trim();
-  var visible = q ? sellable.filter(function(p){ return p.name.indexOf(q) >= 0; }) : sellable;
+  var visible = q ? sellable.filter(function(p){ return matches(p.name, q); }) : sellable;
   var withoutPrice = db.products.filter(function(p){ return p.price <= 0; }).length;
   var lines = sellable.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
   var sum = lines.reduce(function(a,p){ return a + p.price*(ui.cart[p.id]||0); },0);
@@ -764,6 +831,415 @@ function applyImport(text, fileName){
 }
 
 /* =========================================================================
+   طباعة حرارية بلوتوث (ESC/POS عبر Web Bluetooth)
+   ========================================================================= */
+var BT_KEY = 'shop-printer-v1';
+var PRINTER_SERVICES = [
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '0000fff0-0000-1000-8000-00805f9b34fb',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
+];
+var bt = {panel:false, device:null, char:null, name:'', deviceId:'', status:'', ok:false, busy:false, width:576, raster:null, chunks:0};
+
+function btLoad(){
+  try{
+    var raw = window.localStorage.getItem(BT_KEY);
+    if(!raw) return;
+    var o = JSON.parse(raw) || {};
+    if(num(o.width) === 384) bt.width = 384;
+    if(o.name) bt.name = String(o.name);
+    if(o.deviceId) bt.deviceId = String(o.deviceId);
+  }catch(e){}
+}
+function btSave(){
+  try{ window.localStorage.setItem(BT_KEY, JSON.stringify({width:bt.width, name:bt.name, deviceId:bt.deviceId})); }catch(e){}
+}
+function btSupported(){ return !!(navigator.bluetooth && navigator.bluetooth.requestDevice); }
+function btConnected(){ return !!(bt.char && bt.device && bt.device.gatt && bt.device.gatt.connected); }
+function btSet(msg, ok){ bt.status = msg; bt.ok = !!ok; render(); }
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function btErr(e){
+  var n = (e && e.name) || '';
+  if(n === 'NotFoundError') return 'مفيش طابعة اتختارت.';
+  if(n === 'SecurityError') return 'المتصفح رفض الوصول للبلوتوث.';
+  if(n === 'NetworkError') return 'الاتصال بالطابعة اتقطع.';
+  if(e && e.message === 'nofeature') return 'الجهاز ده مش طابعة ESC/POS حديثة (BLE)، فالمتصفح مش قادر يطبع عليه.';
+  if(e && e.message === 'notconnected') return 'الطابعة مش متوصلة.';
+  return (e && e.message ? e.message : 'حصل خطأ غير معروف') + '.';
+}
+
+async function btFindChar(server){
+  var i, j, chs, c;
+  for(i = 0; i < PRINTER_SERVICES.length; i++){
+    try{
+      var s = await server.getPrimaryService(PRINTER_SERVICES[i]);
+      chs = await s.getCharacteristics();
+      for(j = 0; j < chs.length; j++){
+        c = chs[j];
+        if(c.properties && (c.properties.write || c.properties.writeWithoutResponse)) return c;
+      }
+    }catch(e){}
+  }
+  try{
+    var all = await server.getPrimaryServices();
+    for(i = 0; i < all.length; i++){
+      try{
+        chs = await all[i].getCharacteristics();
+        for(j = 0; j < chs.length; j++){
+          c = chs[j];
+          if(c.properties && (c.properties.write || c.properties.writeWithoutResponse)) return c;
+        }
+      }catch(e){}
+    }
+  }catch(e){}
+  return null;
+}
+
+async function btConnect(){
+  if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد.', false); return false; }
+  if(btConnected()) return true;
+  bt.busy = true; bt.status = 'بندوّر على الطابعة...'; bt.ok = false; render();
+  try{
+    var device = await navigator.bluetooth.requestDevice({ acceptAllDevices:true, optionalServices:PRINTER_SERVICES });
+    bt.status = 'بنوصل بالطابعة...'; render();
+    var server = await device.gatt.connect();
+    var ch = await btFindChar(server);
+    if(!ch){ try{ device.gatt.disconnect(); }catch(e){} throw new Error('nofeature'); }
+    bt.device = device; bt.char = ch;
+    bt.name = device.name || 'طابعة بلوتوث';
+    bt.deviceId = device.id || '';
+    btSave();
+    device.addEventListener('gattserverdisconnected', function(){
+      bt.char = null;
+      bt.status = 'الطابعة اتقطعت. دوس «اطبع» تاني عشان تتوصل من جديد.';
+      bt.ok = false; render();
+    });
+    bt.busy = false;
+    btSet('متوصلة بـ ' + bt.name + '. جاهزة للطباعة.', true);
+    return true;
+  }catch(e){
+    bt.busy = false;
+    btSet('مقدرناش نوصل: ' + btErr(e), false);
+    return false;
+  }
+}
+
+async function btWriteBytes(data){
+  var ch = bt.char;
+  if(!ch) throw new Error('notconnected');
+  var noResp = !!(ch.properties && ch.properties.writeWithoutResponse && ch.writeValueWithoutResponse);
+  var sizes = [180, 100, 20];
+  var idx = 0, i = 0, sent = 0;
+  bt.chunks = 0;
+  while(i < data.length){
+    var size = sizes[idx];
+    var end = Math.min(i + size, data.length);
+    var part = data.slice(i, end);
+    try{
+      if(noResp) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part);
+    }catch(e){
+      if(idx < sizes.length - 1){ idx++; await sleep(150); continue; }
+      throw e;
+    }
+    i = end; sent += part.length; bt.chunks++;
+    if(i < data.length) await sleep(size > 20 ? 8 : 20);
+  }
+  return sent;
+}
+
+function escposFromRaster(r){
+  var head = [0x1b, 0x40, 0x1b, 0x61, 0x00];
+  var cmd = [0x1d, 0x76, 0x30, 0x00, r.wb & 0xff, (r.wb >> 8) & 0xff, r.h & 0xff, (r.h >> 8) & 0xff];
+  var tail = [0x0a, 0x0a, 0x1b, 0x64, 0x03, 0x1d, 0x56, 0x42, 0x00];
+  var out = new Uint8Array(head.length + cmd.length + r.data.length + tail.length);
+  var p = 0, i;
+  for(i = 0; i < head.length; i++) out[p++] = head[i];
+  for(i = 0; i < cmd.length; i++) out[p++] = cmd[i];
+  out.set(r.data, p); p += r.data.length;
+  for(i = 0; i < tail.length; i++) out[p++] = tail[i];
+  return out;
+}
+
+function canvasToRaster(canvas){
+  var ctx = canvas.getContext('2d');
+  var w = canvas.width, h = canvas.height;
+  var img = ctx.getImageData(0, 0, w, h);
+  var wb = Math.ceil(w / 8);
+  var data = new Uint8Array(wb * h);
+  for(var y = 0; y < h; y++){
+    var row = y * wb;
+    for(var x = 0; x < w; x++){
+      var i = (y * w + x) * 4;
+      var a = img.data[i + 3];
+      var lum = a < 128 ? 255 : (0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2]);
+      if(lum < 150) data[row + (x >> 3)] |= (0x80 >> (x & 7));
+    }
+  }
+  return {w:w, h:h, wb:wb, data:data};
+}
+
+function receiptDoc(width){
+  var c = document.createElement('canvas');
+  c.width = width; c.height = 3000;
+  var ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+  ctx.textBaseline = 'top';
+  var s = width / 576;
+  return {c:c, ctx:ctx, w:width, s:s, pad:Math.round(width * 0.035), y:Math.round(width * 0.035)};
+}
+function docFont(doc, px, weight){
+  return (weight || '400') + ' ' + Math.round(px * doc.s) + 'px "Noto Kufi Arabic","Noto Naskh Arabic",Tahoma,"Droid Arabic Naskh",sans-serif';
+}
+function wrapText(ctx, text, maxW){
+  var words = String(text).split(/\s+/).filter(Boolean), lines = [], cur = '';
+  words.forEach(function(w){
+    var t = cur ? cur + ' ' + w : w;
+    if(!cur || ctx.measureText(t).width <= maxW){ cur = t; }
+    else { lines.push(cur); cur = w; }
+  });
+  if(cur) lines.push(cur);
+  return lines.length ? lines : [''];
+}
+function docCenter(doc, text, px, weight){
+  var ctx = doc.ctx;
+  ctx.font = docFont(doc, px, weight || '600');
+  ctx.direction = 'rtl'; ctx.textAlign = 'center';
+  var lines = wrapText(ctx, text, doc.w - 2 * doc.pad);
+  var lineH = Math.round(px * doc.s * 1.4);
+  lines.forEach(function(ln){ ctx.fillText(ln, doc.w / 2, doc.y); doc.y += lineH; });
+}
+function docMeta(doc, label, value, px, dir){
+  var ctx = doc.ctx, size = Math.round(px * doc.s);
+  ctx.font = docFont(doc, px, '400');
+  ctx.direction = 'rtl'; ctx.textAlign = 'right';
+  ctx.fillText(label, doc.w - doc.pad, doc.y);
+  ctx.direction = dir === 'ltr' ? 'ltr' : 'rtl';
+  ctx.textAlign = 'left';
+  ctx.fillText(String(value), doc.pad, doc.y);
+  doc.y += Math.round(size * 1.55);
+}
+function docSep(doc){
+  var ctx = doc.ctx, y = doc.y + Math.round(6 * doc.s);
+  ctx.save();
+  ctx.setLineDash([Math.round(4 * doc.s), Math.round(4 * doc.s)]);
+  ctx.lineWidth = Math.max(1, Math.round(2 * doc.s));
+  ctx.beginPath(); ctx.moveTo(doc.pad, y); ctx.lineTo(doc.w - doc.pad, y); ctx.stroke();
+  ctx.restore();
+  doc.y = y + Math.round(9 * doc.s);
+}
+function docCols(doc){
+  var inner = doc.w - 2 * doc.pad;
+  var totalW = inner * 0.26, priceW = inner * 0.22, qtyW = inner * 0.14;
+  return {totalX:doc.pad, priceX:doc.pad + totalW + priceW, qtyX:doc.pad + totalW + priceW + qtyW,
+          nameX:doc.w - doc.pad, nameW:inner - (totalW + priceW + qtyW),
+          totalW:totalW, priceW:priceW, qtyW:qtyW};
+}
+function cellText(doc, text, x, y, align, maxW, px, weight, dir){
+  var ctx = doc.ctx, size = px;
+  ctx.font = docFont(doc, size, weight || '400');
+  while(size > 11 && ctx.measureText(String(text)).width > maxW){
+    size -= 1;
+    ctx.font = docFont(doc, size, weight || '400');
+  }
+  ctx.direction = dir || 'ltr';
+  ctx.textAlign = align;
+  ctx.fillText(String(text), x, y);
+}
+function dayMonth(iso){
+  var d = new Date(iso);
+  return d.getDate() + '/' + (d.getMonth() + 1);
+}
+function docTableHead(doc, cells){
+  var ctx = doc.ctx, col = docCols(doc), px = 18, gap = Math.round(6 * doc.s);
+  var y = doc.y;
+  cellText(doc, cells[0], col.nameX, y, 'right', col.nameW, px, '700', 'rtl');
+  cellText(doc, cells[1], col.qtyX, y, 'right', col.qtyW - gap, px, '700', 'ltr');
+  cellText(doc, cells[2], col.priceX, y, 'right', col.priceW - gap, px, '700', 'ltr');
+  cellText(doc, cells[3], col.totalX, y, 'left', col.totalW - gap, px, '700', 'ltr');
+  doc.y = y + Math.round(px * doc.s * 1.5);
+  var yy = doc.y;
+  ctx.save();
+  ctx.setLineDash([Math.round(4 * doc.s), Math.round(3 * doc.s)]);
+  ctx.lineWidth = Math.max(1, Math.round(2 * doc.s));
+  ctx.beginPath(); ctx.moveTo(doc.pad, yy); ctx.lineTo(doc.w - doc.pad, yy); ctx.stroke();
+  ctx.restore();
+  doc.y = yy + Math.round(7 * doc.s);
+}
+function docTableRow(doc, cells){
+  var ctx = doc.ctx, col = docCols(doc), px = 20, gap = Math.round(6 * doc.s);
+  ctx.font = docFont(doc, px, '400');
+  var lineH = Math.round(px * doc.s * 1.4);
+  var lines = wrapText(ctx, cells[0], col.nameW);
+  var y = doc.y;
+  lines.forEach(function(ln, i){ cellText(doc, ln, col.nameX, y + i * lineH, 'right', col.nameW, px, '400', 'rtl'); });
+  cellText(doc, cells[1], col.qtyX, y, 'right', col.qtyW - gap, px, '400', 'ltr');
+  cellText(doc, cells[2], col.priceX, y, 'right', col.priceW - gap, px, '400', 'ltr');
+  cellText(doc, cells[3], col.totalX, y, 'left', col.totalW - gap, px, '400', 'ltr');
+  doc.y = y + Math.max(1, lines.length) * lineH + Math.round(5 * doc.s);
+}
+function docTotal(doc, label, value, big){
+  var ctx = doc.ctx, px = big ? 24 : 20;
+  ctx.font = docFont(doc, px, big ? '700' : '400');
+  var y = doc.y;
+  ctx.direction = 'rtl'; ctx.textAlign = 'right';
+  ctx.fillText(label, doc.w - doc.pad, y);
+  ctx.direction = 'ltr'; ctx.textAlign = 'left';
+  ctx.fillText(String(value), doc.pad, y);
+  doc.y = y + Math.round(px * doc.s * 1.6);
+}
+function cropDoc(doc){
+  var h = Math.max(40, Math.min(doc.c.height, doc.y + Math.round(doc.pad * 0.8)));
+  var out = document.createElement('canvas');
+  out.width = doc.w; out.height = h;
+  var ctx = out.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(doc.c, 0, 0, doc.w, h, 0, 0, doc.w, h);
+  return out;
+}
+function currentSale(){ return db.sales.filter(function(x){ return x.id === ui.invoiceId; })[0] || null; }
+function currentStatementCustomer(){ return db.customers.filter(function(x){ return x.id === ui.statementId; })[0] || null; }
+
+function drawInvoiceReceipt(sale){
+  var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
+  var doc = receiptDoc(bt.width);
+  docCenter(doc, shopName(), 30, '700');
+  if(db.shop && db.shop.phone) docCenter(doc, db.shop.phone, 20, '400');
+  docCenter(doc, 'فاتورة بيع', 22, '600');
+  docSep(doc);
+  docMeta(doc, 'رقم الفاتورة', '#' + saleNo(sale), 22, 'ltr');
+  docMeta(doc, 'التاريخ', fullDate(sale.at) + ' · ' + timeLabel(sale.at), 22, 'rtl');
+  docMeta(doc, 'العميل', c ? c.name : 'عميل نقدي', 22, 'rtl');
+  if(c && c.phone) docMeta(doc, 'التليفون', c.phone, 22, 'ltr');
+  docSep(doc);
+  docTableHead(doc, ['الصنف', 'كمية', 'سعر', 'إجمالي']);
+  sale.lines.forEach(function(l){ docTableRow(doc, [l.name, qty(l.qty), cash(l.price), cash(l.price * l.qty)]); });
+  docSep(doc);
+  var left = c ? balance(c.id) : (sale.total - salePaid(sale));
+  docTotal(doc, 'الإجمالي (ج.م)', cash(sale.total), true);
+  docTotal(doc, 'دفع مع الفاتورة', cash(salePaid(sale)), false);
+  docTotal(doc, 'الباقي على الحساب', cash(Math.max(0, left)), false);
+  docSep(doc);
+  docCenter(doc, 'شكراً لتعاملكم معنا', 20, '600');
+  docCenter(doc, 'البيع لمن هم فوق 18 سنة', 18, '400');
+  return cropDoc(doc);
+}
+function drawStatementReceipt(c){
+  var sales = db.sales.filter(function(s){ return s.customerId === c.id; }).sort(function(a, b){ return a.at < b.at ? 1 : -1; });
+  var doc = receiptDoc(bt.width);
+  docCenter(doc, shopName(), 30, '700');
+  if(db.shop && db.shop.phone) docCenter(doc, db.shop.phone, 20, '400');
+  docCenter(doc, 'كشف حساب', 22, '600');
+  docSep(doc);
+  docMeta(doc, 'العميل', c.name, 22, 'rtl');
+  if(c.phone) docMeta(doc, 'التليفون', c.phone, 22, 'ltr');
+  docMeta(doc, 'التاريخ', fullDate(new Date().toISOString()) + ' · ' + timeLabel(new Date().toISOString()), 22, 'rtl');
+  docSep(doc);
+  docTableHead(doc, ['الفاتورة', 'تاريخ', 'إجمالي', 'دفع']);
+  sales.forEach(function(s){ docTableRow(doc, ['#' + saleNo(s), dayMonth(s.at), cash(s.total), cash(salePaid(s))]); });
+  if(!sales.length) docCenter(doc, 'مفيش فواتير', 20, '400');
+  docSep(doc);
+  var b = balance(c.id);
+  docTotal(doc, 'إجمالي المشتريات', cash(total(c.id)), false);
+  docTotal(doc, 'دفع', cash(paid(c.id)), false);
+  docTotal(doc, b >= 0 ? 'الباقي عليه' : 'ليه عندنا', cash(Math.abs(b)), true);
+  docSep(doc);
+  docCenter(doc, 'شكراً لتعاملكم معنا', 20, '600');
+  return cropDoc(doc);
+}
+function drawTestReceipt(){
+  var doc = receiptDoc(bt.width);
+  docCenter(doc, shopName(), 30, '700');
+  docCenter(doc, 'تجربة الطباعة', 24, '600');
+  docSep(doc);
+  docCenter(doc, 'لو السطر ده واضح يبقى الطابعة شغالة', 20, '400');
+  docMeta(doc, 'التاريخ', fullDate(new Date().toISOString()) + ' · ' + timeLabel(new Date().toISOString()), 20, 'rtl');
+  docMeta(doc, 'سعر تجربة (ج.م)', '1,250.00', 20, 'ltr');
+  docSep(doc);
+  docCenter(doc, 'كليوباترا كينج سايز × 3', 20, '400');
+  return cropDoc(doc);
+}
+
+function paintPreview(){
+  var box = document.getElementById('bt-prev');
+  if(!box) return;
+  if(!bt.raster){ box.innerHTML = ''; return; }
+  var r = bt.raster;
+  var cv = document.createElement('canvas');
+  cv.width = r.w; cv.height = r.h;
+  cv.className = 'receiptprev';
+  var ctx = cv.getContext('2d');
+  var img = ctx.createImageData(r.w, r.h);
+  for(var y = 0; y < r.h; y++){
+    for(var x = 0; x < r.w; x++){
+      var black = (r.data[y * r.wb + (x >> 3)] >> (7 - (x & 7))) & 1;
+      var i = (y * r.w + x) * 4;
+      var v = black ? 0 : 255;
+      img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v; img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  box.innerHTML = '';
+  box.appendChild(cv);
+  var cap = document.createElement('p');
+  cap.className = 'note';
+  cap.textContent = 'معاينة اللي هيتبعت للطابعة · ' + r.w + ' نقطة عرض';
+  box.appendChild(cap);
+}
+
+function btPanel(){
+  var out = '<div class="panel noprint"><div class="head"><b>طباعة حرارية بلوتوث</b>' +
+    '<button class="close" data-act="bt-close" aria-label="إغلاق">×</button></div>';
+  if(!btSupported()){
+    out += '<p class="note" style="margin:0">المتصفح ده مش بيدعم الطباعة البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد، أو استخدم زرار «طباعة» العادي واختار الطابعة من قايمة النظام.</p>';
+    return out + '</div>';
+  }
+  out += '<p class="note" style="margin:0 0 10px">الطابعة لازم تكون شغالة ومقترنة من إعدادات البلوتوث في الموبايل، وموديلها يدعم ESC/POS ببلوتوث حديث (BLE).</p>';
+  out += '<p class="btstate">الطابعة: <b>' + (btConnected() ? esc(bt.name || 'متصلة') : 'مش متوصلة') + '</b></p>';
+  out += '<div class="actions">' +
+    '<button class="primary" data-act="bt-print"' + (bt.busy ? ' disabled' : '') + '>اطبع ' + (ui.screen === 'statement' ? 'كشف الحساب' : 'الفاتورة') + '</button>' +
+    '<button class="secondary" data-act="bt-connect"' + (bt.busy ? ' disabled' : '') + '>اختار الطابعة</button>' +
+    '<button class="secondary" data-act="bt-test"' + (bt.busy ? ' disabled' : '') + '>اطبع سطر تجربة</button></div>';
+  out += '<div class="tools" style="margin-top:10px"><div class="chips">' +
+    chip('bt-width', '576', 'رول 80مم', bt.width === 576) +
+    chip('bt-width', '384', 'رول 58مم', bt.width === 384) + '</div></div>';
+  if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
+  out += '<div id="bt-prev"></div>';
+  out += '<p class="note">الطباعة بتبعت صورة الفاتورة للطابعة، فالأسعار والأسماء العربية بتطلع زي اللي على الشاشة.</p>';
+  return out + '</div>';
+}
+
+async function btPrintDoc(kind){
+  if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب.', false); return; }
+  var canvas = null;
+  if(kind === 'test') canvas = drawTestReceipt();
+  else if(ui.screen === 'statement'){ var sc = currentStatementCustomer(); if(sc) canvas = drawStatementReceipt(sc); }
+  else { var sale = currentSale(); if(sale) canvas = drawInvoiceReceipt(sale); }
+  if(!canvas){ btSet('مفيش حاجة للطباعة.', false); return; }
+  bt.busy = true; bt.status = 'بنجهّز الفاتورة...'; bt.ok = false; bt.raster = null; render();
+  try{
+    var raster = canvasToRaster(canvas);
+    bt.raster = raster;
+    var payload = escposFromRaster(raster);
+    if(!btConnected()){
+      var okc = await btConnect();
+      if(!okc){ bt.busy = false; render(); return; }
+    }
+    bt.busy = true; bt.status = 'بنبعت للطابعة...'; render();
+    var sent = await btWriteBytes(payload);
+    bt.busy = false;
+    btSet('اتبعتت للطابعة: ' + qty(sent) + ' بايت في ' + qty(bt.chunks) + ' حزمة. لو الورق ما طلعش، جرّب «اطبع سطر تجربة».', true);
+  }catch(e){
+    bt.busy = false;
+    btSet('الطباعة وقفت: ' + btErr(e), false);
+  }
+}
+
+/* =========================================================================
    الأحداث
    ========================================================================= */
 document.addEventListener('click', function(ev){
@@ -780,6 +1256,14 @@ document.addEventListener('click', function(ev){
   else if(act === 'back-from-sheet'){ ui.screen = ui.lastScreen || 'store'; ui.invoiceId = null; ui.statementId = null; render(); }
   else if(act === 'print'){ setPageSize(ui.printSize); try{ window.print(); }catch(e){} }
   else if(act === 'set-size'){ ui.printSize = el.getAttribute('data-size') === 'a4' ? 'a4' : '80'; setPageSize(ui.printSize); render(); }
+  else if(act === 'store-filter'){ ui.storeFilter = el.getAttribute('data-val') || 'all'; render(); }
+  else if(act === 'store-sort'){ ui.storeSort = el.getAttribute('data-val') || ''; render(); }
+  else if(act === 'bt-open'){ bt.panel = true; render(); }
+  else if(act === 'bt-close'){ bt.panel = false; render(); }
+  else if(act === 'bt-connect'){ btConnect(); }
+  else if(act === 'bt-print'){ btPrintDoc('doc'); }
+  else if(act === 'bt-test'){ btPrintDoc('test'); }
+  else if(act === 'bt-width'){ bt.width = el.getAttribute('data-val') === '384' ? 384 : 576; bt.raster = null; btSave(); render(); }
   else if(act === 'save-sale-paid'){
     var v = Math.max(0, parseNum(document.getElementById('sale-paid').value) || 0);
     var s0 = db.sales.filter(function(x){ return x.id === id; })[0];
@@ -923,6 +1407,7 @@ function alertBox(message){
   box.addEventListener('click', function(e){ if(e.target.getAttribute('data-act') === 'close-alert') box.remove(); });
 }
 
+btLoad();
 renderBanner();
 render();
 </script>
