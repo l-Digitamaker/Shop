@@ -268,6 +268,17 @@
   };
 
   /* ---------------- الدخول والانضمام ---------------- */
+  function waitServer(ref, tries){
+    tries = tries || 0;
+    return ref.get({ source:'server' }).then(function(d){
+      if(d.exists) return true;
+      if(tries >= 8) return false;
+      return new Promise(function(r){ setTimeout(r, 400); }).then(function(){ return waitServer(ref, tries + 1); });
+    }).catch(function(){
+      if(tries >= 8) return false;
+      return new Promise(function(r){ setTimeout(r, 400); }).then(function(){ return waitServer(ref, tries + 1); });
+    });
+  }
   function randCode(){
     var abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
     for(var i = 0; i < 6; i++) s += abc.charAt(Math.floor(Math.random() * abc.length));
@@ -288,6 +299,7 @@
         return shopRef.collection('members').doc(S.user.uid).set({uid:S.user.uid, email:S.user.email || '', name:myName(),
           role:'owner', shopId:shopId, code:code, at:nowMs(), updatedAt:nowMs()});
       })
+      .then(function(){ return waitServer(shopRef.collection('members').doc(S.user.uid)); })
       .then(function(){
         S.member = {name:myName(), role:'owner', email:S.user.email || ''};
         S.shopId = shopId; S.code = code; S.busy = false;
@@ -308,6 +320,7 @@
       if(!shopId) throw new Error('bad-code');
       return store.collection('shops').doc(shopId).collection('members').doc(S.user.uid)
         .set({uid:S.user.uid, email:S.user.email || '', name:myName(), role:'rep', shopId:shopId, code:code, at:nowMs(), updatedAt:nowMs()})
+        .then(function(){ return waitServer(store.collection('shops').doc(shopId).collection('members').doc(S.user.uid)); })
         .then(function(){
           S.member = {name:myName(), role:'rep', email:S.user.email || ''};
           S.shopId = shopId; S.code = code; S.busy = false;
