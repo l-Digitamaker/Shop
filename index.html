@@ -130,10 +130,12 @@ footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--hair);color:v
 /* ===== الفاتورة والطباعة ===== */
 .sheet{background:#fff;color:#000;margin:10px auto 18px;border:1px solid var(--hair);border-radius:6px;padding:14px}
 .sheet.s80{width:72mm;max-width:100%;padding:4mm 3mm;font-size:11px;line-height:1.45}
+.sheet.s58{width:52mm;max-width:100%;padding:3mm 2mm;font-size:9.5px;line-height:1.35}
 .sheet.sa4{width:190mm;max-width:100%;padding:14mm 12mm;font-size:13px;line-height:1.6}
 .sh-head{text-align:center;margin-bottom:6px}
 .sh-shop{display:block;font-weight:700;letter-spacing:.2px}
 .s80 .sh-shop{font-size:14px}
+.s58 .sh-shop{font-size:12px}
 .sa4 .sh-shop{font-size:20px}
 .sh-sub{display:block;font-size:.92em;margin-top:2px}
 .sh-meta{margin:6px 0 0;font-size:.95em}
@@ -174,6 +176,7 @@ canvas.receiptprev{width:100%;max-width:300px;border:1px solid var(--hair);borde
   .wrap,main,#app{padding:0 !important;margin:0 !important;max-width:none !important;width:auto !important;box-shadow:none !important;border:0 !important}
   .sheet{border:0 !important;border-radius:0 !important;margin:0 !important;box-shadow:none !important;max-width:none !important}
   .sheet.s80{width:auto !important;padding:0 !important;font-size:10.5px !important}
+  .sheet.s58{width:auto !important;padding:0 !important;font-size:9.5px !important}
   .sheet.sa4{width:auto !important;padding:0 !important}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
@@ -404,7 +407,8 @@ var banner = document.getElementById('banner');
 function setPageSize(size){
   var st = document.getElementById('pagesize');
   if(!st){ st = document.createElement('style'); st.id = 'pagesize'; document.head.appendChild(st); }
-  st.textContent = size === 'a4' ? '@page{size:A4;margin:12mm}' : '@page{size:80mm auto;margin:2mm 1mm}';
+  st.textContent = size === 'a4' ? '@page{size:A4;margin:12mm}'
+    : (size === '58' ? '@page{size:58mm auto;margin:1mm 0.5mm}' : '@page{size:80mm auto;margin:2mm 1mm}');
 }
 function renderBanner(){
   var extra = (window.SYNC && window.SYNC.banner) ? window.SYNC.banner() : '';
@@ -707,7 +711,8 @@ function sheetHead(sub){
 function sizeBar(){
   return '<div class="sh-toolbar noprint">' +
     '<button class="primary" data-act="print">طباعة</button>' +
-    '<span class="seg"><button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
+    '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
+    '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
     '<button data-act="set-size" data-size="a4" aria-pressed="' + (ui.printSize === 'a4') + '">A4</button></span>' +
     '</div>';
 }
@@ -715,7 +720,7 @@ function saleSheet(sale){
   var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
   var paidNow = salePaid(sale);
   var left = c ? balance(c.id) : (sale.total - paidNow);
-  var out = '<div class="sheet s' + (ui.printSize === 'a4' ? 'a4' : '80') + '">' + sheetHead(sale.kind === 'wholesale' ? 'فاتورة جملة' : 'فاتورة بيع') +
+  var out = '<div class="sheet s' + ui.printSize + '">' + sheetHead(sale.kind === 'wholesale' ? 'فاتورة جملة' : 'فاتورة بيع') +
     '<div class="sh-meta">' +
       '<div><span>رقم الفاتورة</span><b class="ltr">#' + saleNo(sale) + '</b></div>' +
       '<div><span>التاريخ</span><b>' + fullDate(sale.at) + ' · ' + timeLabel(sale.at) + '</b></div>' +
@@ -748,7 +753,8 @@ function viewInvoice(){
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
     '<button class="primary" data-act="print">طباعة</button>' +
     '<button class="secondary" data-act="bt-open">طباعة بلوتوث</button>' +
-    '<span class="seg"><button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
+    '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
+    '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
     '<button data-act="set-size" data-size="a4" aria-pressed="' + (ui.printSize === 'a4') + '">A4</button></span>' +
     (c ? '<button class="ghost" data-act="open-statement" data-id="' + c.id + '">كشف حساب العميل</button>' : '') +
     '</div>';
@@ -764,7 +770,7 @@ function statementSheet(c){
   var sales = db.sales.filter(function(s){ return s.customerId === c.id; }).sort(function(a,b){ return a.at < b.at ? 1 : -1; });
   var pays = db.payments.filter(function(p){ return p.customerId === c.id; }).sort(function(a,b){ return a.at < b.at ? 1 : -1; });
   var b = balance(c.id);
-  var out = '<div class="sheet s' + (ui.printSize === 'a4' ? 'a4' : '80') + '">' + sheetHead('كشف حساب') +
+  var out = '<div class="sheet s' + ui.printSize + '">' + sheetHead('كشف حساب') +
     '<div class="sh-meta">' +
       '<div><span>العميل</span><b>' + esc(c.name) + '</b></div>' +
       (c.phone ? '<div><span>التليفون</span><b class="ltr">' + esc(c.phone) + '</b></div>' : '') +
@@ -794,7 +800,8 @@ function viewStatement(){
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
     '<button class="primary" data-act="print">طباعة</button>' +
     '<button class="secondary" data-act="bt-open">طباعة بلوتوث</button>' +
-    '<span class="seg"><button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
+    '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
+    '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
     '<button data-act="set-size" data-size="a4" aria-pressed="' + (ui.printSize === 'a4') + '">A4</button></span>' +
     '</div>';
   if(bt.panel) out += btPanel();
@@ -1532,11 +1539,13 @@ function btPanel(){
     '<button class="secondary" data-act="bt-test"' + (bt.busy ? ' disabled' : '') + '>اطبع سطر تجربة</button></div>';
   out += '<div class="tools" style="margin-top:10px"><div class="chips">' +
     chip('bt-width', '576', 'رول 80مم', bt.width === 576) +
-    chip('bt-width', '384', 'رول 58مم', bt.width === 384) + '</div></div>';
+    chip('bt-width', '384', 'رول 58مم (مكن الكروت)', bt.width === 384) + '</div></div>';
   out += '<div class="tools"><div class="chips">' +
     chip('bt-lang', 'escpos', 'ESC/POS (فاتورة)', bt.lang !== 'tspl') +
     chip('bt-lang', 'tspl', 'TSPL (استيكر)', bt.lang === 'tspl') + '</div></div>';
   out += '<p class="note">لو طلعت ورقة فاضية أو رموز غريبة، بدّل النوع ده وجرّب «اطبع سطر تجربة».</p>';
+  out += '<p class="note">ورق مكن الفيزا كارد 57 مم عرض، وده نفس مقاس رول 58 مم: هنعمل الفاتورة على ' +
+    (bt.width === 384 ? '48 مم عرض طباعة (384 نقطة)' : '72 مم عرض طباعة (576 نقطة)') + '، فالورق مش هيتقص.</p>';
   if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
   out += '<div id="bt-prev"></div>';
   out += '<p class="note">الطباعة بتبعت صورة الفاتورة للطابعة، فالأسعار والأسماء العربية بتطلع زي اللي على الشاشة.</p>';
@@ -1585,7 +1594,7 @@ document.addEventListener('click', function(ev){
   else if(act === 'open-statement'){ ui.lastScreen = ui.screen; ui.statementId = id; ui.screen = 'statement'; render(); }
   else if(act === 'back-from-sheet'){ ui.screen = ui.lastScreen || 'store'; ui.invoiceId = null; ui.statementId = null; render(); }
   else if(act === 'print'){ setPageSize(ui.printSize); try{ window.print(); }catch(e){} }
-  else if(act === 'set-size'){ ui.printSize = el.getAttribute('data-size') === 'a4' ? 'a4' : '80'; setPageSize(ui.printSize); render(); }
+  else if(act === 'set-size'){ var sz = el.getAttribute('data-size'); ui.printSize = sz === 'a4' ? 'a4' : (sz === '58' ? '58' : '80'); setPageSize(ui.printSize); render(); }
   else if(act === 'store-filter'){ ui.storeFilter = el.getAttribute('data-val') || 'all'; render(); }
   else if(act === 'rep-mode'){ ui.repMode = el.getAttribute('data-val') === 'month' ? 'month' : 'day'; render(); }
   else if(act === 'rep-today'){ ui.repDate = todayKey(); ui.repMode = 'day'; render(); }
