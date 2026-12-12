@@ -428,11 +428,13 @@ function render(){
     if(g !== null){ app.innerHTML = g; window.scrollTo(0,0); _lastScreen = ui.screen; _lastPanel = ''; return; }
   }
   var pk = panelKey();
+  var wasOpen = String(_lastPanel || '').replace(/\|/g, '') !== '';
+  var isOpen = String(pk).replace(/\|/g, '') !== '';
   var targetY = 0;
   if(_lastScreen === ui.screen){
-    if(_lastPanel === '' && pk === '') targetY = window.scrollY;            /* نفس الشاشة: نفضل مكاننا */
-    else if(_lastPanel === '' && pk !== ''){ ui.returnY = window.scrollY; targetY = 0; }  /* فتحنا لوحة: نطلع لفوق */
-    else if(_lastPanel !== '' && pk === ''){ targetY = (ui.returnY === undefined ? 0 : ui.returnY); } /* قفلناها: نرجع لمكاننا */
+    if(!wasOpen && !isOpen) targetY = window.scrollY;                        /* نفس الشاشة: نفضل مكاننا */
+    else if(!wasOpen && isOpen){ ui.returnY = window.scrollY; targetY = 0; } /* فتحنا لوحة: نطلع لفوق */
+    else if(wasOpen && !isOpen) targetY = (ui.returnY === undefined ? 0 : ui.returnY); /* قفلناها: نرجع لمكاننا */
     else targetY = window.scrollY;
   }
   _lastScreen = ui.screen; _lastPanel = pk;
