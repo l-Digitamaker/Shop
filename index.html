@@ -419,11 +419,15 @@ function setPageSize(size){
   var sh = document.querySelector('.sheet');
   var mm = 180;
   if(sh){
+    /* نقيس الطول بعد ما نحط عرض الورق الحقيقي، وإلا الفاتورة هتطلع أطول من اللازم وورق كتير يضيع */
+    var w0 = sh.style.width, p0 = sh.style.padding;
+    sh.style.width = g.sheet + 'mm';
+    sh.style.padding = '0';
     mm = sh.getBoundingClientRect().height * 25.4 / 96;
-    var onScreen = size === '58' ? 52 : 72;
-    mm = mm * onScreen / g.sheet;
+    sh.style.width = w0;
+    sh.style.padding = p0;
   }
-  var h = Math.min(1000, Math.max(40, Math.round(mm + 2 * g.my + 4)));
+  var h = Math.min(1000, Math.max(40, Math.round(mm + 2 * g.my + 3)));
   st.textContent = '@page{size:' + g.w + 'mm ' + h + 'mm;margin:' + g.my + 'mm ' + g.mx + 'mm}';
 }
 function renderBanner(){
