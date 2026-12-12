@@ -32,11 +32,11 @@ h2{font-size:20px;margin:26px 0 10px;font-weight:600}
 h3{font-size:15px;margin:0 0 8px;font-weight:600}
 p{margin:0 0 10px}
 nav{position:sticky;top:0;z-index:20;background:var(--page);border-bottom:1px solid var(--hair);margin:0 -16px 4px;padding:0 8px;
-  display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
-nav button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:12px 2px;font:inherit;font-size:12.5px;
+  display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+nav button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:12px 2px;font:inherit;font-size:11.5px;
   color:var(--ink2);cursor:pointer;min-height:46px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
 nav button[aria-current="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--teal)}
-@media(min-width:480px){nav button{font-size:14px}}
+@media(min-width:480px){nav button{font-size:13px}}
 .banner{margin:12px 0;padding:10px 12px;border-radius:6px;font-size:12.5px;line-height:1.6}
 .banner.ok{background:rgba(115,168,154,.12);color:#3d6b60}
 .banner.bad{background:var(--redwash);border:1px solid var(--red);color:var(--ink)}
@@ -189,6 +189,7 @@ canvas.receiptprev{width:100%;max-width:300px;border:1px solid var(--hair);borde
     <button data-screen="customers">العملاء</button>
     <button data-screen="sale">بيع</button>
     <button data-screen="accounts">الحسابات</button>
+    <button data-screen="reports">تقارير</button>
     <button data-screen="summary">الملخص</button>
   </nav>
   <div id="banner"></div>
@@ -284,13 +285,14 @@ function isWholesaleCustomer(c){ return !!c && c.kind === 'wholesale'; }
 function fmtQ(v){ var n = Math.round((Number(v) || 0) * 100) / 100; return String(n); }
 function unitOfProduct(p){ return (ui.unit && ui.unit[p.id] === 'carton' && cartonOf(p) > 1) ? 'carton' : 'single'; }
 function unitLabel(p){ return unitOfProduct(p) === 'carton' ? 'كرتونة' : 'خرطوشة'; }
+function wsUnitPriceOf(p){ return wsPriceOf(p) > 0 ? wsPriceOf(p) : p.price; }
 function unitPriceOf(p, ws){
   if(unitOfProduct(p) === 'carton'){
     var per = cartonOf(p);
-    if(ws) return Math.round(wsPriceOf(p) * per * 100) / 100;
+    if(ws) return Math.round(wsUnitPriceOf(p) * per * 100) / 100;
     return cartonPriceOf(p) > 0 ? cartonPriceOf(p) : Math.round(p.price * per * 100) / 100;
   }
-  return ws ? wsPriceOf(p) : p.price;
+  return ws ? wsUnitPriceOf(p) : p.price;
 }
 function singlesOfProduct(p, q){ return unitOfProduct(p) === 'carton' ? Math.round(q * cartonOf(p)) : Math.round(q); }
 function stockInUnit(p){
@@ -393,7 +395,7 @@ var ui = {
   paying:null, saleCustomer:null, saleQuery:'', cart:{}, cartC:{}, showBackup:false, restoring:false,
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
-  storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}
+  storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}, repDate:'', repMode:'day'
 };
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
@@ -450,6 +452,7 @@ function render(){
   else if(ui.screen === 'accounts') app.innerHTML = viewAccounts();
   else if(ui.screen === 'invoice') app.innerHTML = viewInvoice();
   else if(ui.screen === 'statement') app.innerHTML = viewStatement();
+  else if(ui.screen === 'reports') app.innerHTML = viewReports();
   else app.innerHTML = viewSummary();
   window.scrollTo(0, Math.max(0, targetY));
   /* المتصفح بيعمل "تثبيت" للتمرير بعد تغيير المحتوى، فبنعيد التثبيت بعد الرسم */
@@ -805,10 +808,10 @@ function viewSale(){
   var ws = !!ui.wsMode;
   var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); })[0] || null;
   var priceOf = function(p){ return unitPriceOf(p, ws); };
-  var sellable = db.products.filter(function(p){ return (ws ? wsPriceOf(p) > 0 : p.price > 0) && stockOf(p) > 0; });
+  var sellable = db.products.filter(function(p){ return (ws ? (wsPriceOf(p) > 0 || p.price > 0) : p.price > 0) && stockOf(p) > 0; });
   var q = ui.saleQuery.trim();
   var visible = q ? sellable.filter(function(p){ return matches(p.name, q); }) : sellable;
-  var withoutPrice = db.products.filter(function(p){ return ws ? wsPriceOf(p) <= 0 : p.price <= 0; }).length;
+  var withoutPrice = db.products.filter(function(p){ return ws ? (wsPriceOf(p) <= 0 && p.price <= 0) : p.price <= 0; }).length;
   var lines = sellable.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
   var sum = lines.reduce(function(a,p){ return a + priceOf(p)*(ui.cart[p.id]||0); },0);
   var units = lines.reduce(function(a,p){ return a + singlesOfProduct(p, ui.cart[p.id]||0); },0);
@@ -869,7 +872,7 @@ function viewSale(){
       out += '<div class="item" style="flex-wrap:wrap;row-gap:8px">' +
         '<span class="main" style="display:flex;flex-direction:column;min-width:0;flex:1 1 100%">' +
           '<span class="name">' + esc(p.name) + '</span>' +
-          '<span class="detail">' + money(priceOf(p)) + (u === 'carton' ? ' الكرتونة' : '') + (ws ? ' · سعر جملة' : '') + ' · باقي ' + stockInUnit(p) + '</span>' +
+          '<span class="detail">' + money(priceOf(p)) + (u === 'carton' ? ' الكرتونة' : '') + (ws ? (wsPriceOf(p) > 0 ? ' · سعر جملة' : ' · سعر البيع') : '') + ' · باقي ' + stockInUnit(p) + '</span>' +
         '</span>' +
         '<span style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1 1 100%">' + unitBtns +
         '<span class="step"><button data-act="cart-minus" data-id="' + p.id + '"' + (n ? '' : ' disabled') + ' aria-label="تقليل">−</button>' +
@@ -898,6 +901,100 @@ function viewSale(){
     (lines.length ? '<button class="ghost" data-act="clear-cart">مسح الفاتورة</button>' : '') + '</div>';
   if(!c || !lines.length) out += '<p class="note">' + (!c ? 'اختار العميل الأول، وبعدين حدد الأصناف.' : 'حدد صنف واحد على الأقل بزرار +.') + '</p>';
   out += '<p class="note">البيع بيتسجل على حساب العميل، والكمية بتنقص من المخزن في نفس اللحظة.</p>';
+  return out;
+}
+
+/* =========================================================================
+   التقارير
+   ========================================================================= */
+function repKey(){ return ui.repDate || todayKey(); }
+function monthName(m){
+  var p = String(m).split('-');
+  var d = new Date(+p[0], (+p[1] || 1) - 1, 1);
+  return d.toLocaleDateString('ar-EG-u-nu-latn', {month:'long', year:'numeric'});
+}
+function repStat(label, value){ return '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>'; }
+function repTotals(sales){
+  var t = {total:0, count:sales.length, cash:0, credit:0, ws:0, rt:0, units:0};
+  sales.forEach(function(s){
+    t.total += s.total;
+    var paidNow = salePaid(s);
+    t.cash += paidNow;
+    t.credit += Math.max(0, s.total - paidNow);
+    if(s.kind === 'wholesale') t.ws += s.total; else t.rt += s.total;
+    t.units += (s.lines || []).reduce(function(a,l){ return a + (l.unit === 'carton' ? l.qty * (l.per || 50) : l.qty); },0);
+  });
+  return t;
+}
+function viewReports(){
+  var d = repKey();
+  var mode = ui.repMode === 'month' ? 'month' : 'day';
+  var out = '<h2>تقارير المبيعات</h2>';
+  out += '<div class="tools" style="margin:0 0 6px"><div class="chips">' +
+    chip('rep-mode','day','يوم', mode === 'day') +
+    chip('rep-mode','month','شهر', mode === 'month') +
+    chip('rep-today','','النهارده', false) + '</div></div>';
+  out += '<label class="field"><span>اختار التاريخ</span><input type="date" data-act="rep-date" value="' + esc(mode === 'month' ? String(d).slice(0,7) + '-01' : d) + '"></label>';
+  var sales, t, collected = 0, pays = [];
+  if(mode === 'day'){
+    sales = db.sales.filter(function(s){ return dayKey(s.at) === d; }).sort(function(a,b){ return a.at < b.at ? 1 : -1; });
+    pays = db.payments.filter(function(p){ return dayKey(p.at) === d; });
+    collected = pays.reduce(function(a,p){ return a + p.amount; },0);
+    t = repTotals(sales);
+    out += '<p class="note" style="margin:0 0 8px">' + esc(dayLabel(d)) + '</p>';
+  } else {
+    var m = String(d).slice(0,7);
+    sales = db.sales.filter(function(s){ return String(dayKey(s.at)).slice(0,7) === m; });
+    t = repTotals(sales);
+    out += '<p class="note" style="margin:0 0 8px">شهر ' + esc(monthName(m)) + '</p>';
+  }
+  out += '<div class="stats">' + repStat('إجمالي المبيعات', money(t.total)) + repStat('عدد الفواتير', qty(t.count)) + '</div>';
+  out += '<div class="stats">' + repStat('آجل على الحساب', money(t.credit)) + repStat('مدفوع مع الفواتير', money(t.cash)) + '</div>';
+  if(mode === 'day'){
+    out += '<div class="stats">' + repStat('دفعات مستلمة', money(collected)) + repStat('عدد الخراطيش', qty(t.units)) + '</div>';
+  } else {
+    out += '<div class="stats">' + repStat('عدد الخراطيش', qty(t.units)) + repStat('أيام فيها بيع', qty(Object.keys(sales.reduce(function(a,s){ a[dayKey(s.at)] = 1; return a; },{})).length)) + '</div>';
+  }
+  out += '<div class="stats">' + repStat('بيع عادي', money(t.rt)) + repStat('بيع جملة', money(t.ws)) + '</div>';
+
+  if(mode === 'day'){
+    if(!sales.length) out += '<p class="empty">مفيش مبيعات مسجلة في اليوم ده.</p>';
+    else {
+      out += '<h2>فواتير اليوم</h2><div>';
+      sales.forEach(function(s){
+        var c = db.customers.filter(function(x){ return x.id === s.customerId; })[0];
+        out += '<button class="row" data-act="open-invoice" data-id="' + s.id + '">' +
+          '<span class="main"><span class="name">#' + saleNo(s) + ' · ' + esc(c ? c.name : 'عميل') + (s.kind === 'wholesale' ? ' · جملة' : '') + '</span>' +
+          '<span class="detail">' + timeLabel(s.at) + ' · ' + (s.rep ? esc(s.rep) : 'صاحب المحل') + '</span></span>' +
+          '<span class="val">' + money(s.total) + '</span></button>';
+      });
+      out += '</div>';
+    }
+    if(pays.length){
+      out += '<h2>دفعات اليوم</h2><div>';
+      pays.forEach(function(p){
+        var c = db.customers.filter(function(x){ return x.id === p.customerId; })[0];
+        out += '<div class="line"><span class="m"><span class="t">' + esc(c ? c.name : 'عميل') + '</span><span class="d">' + timeLabel(p.at) + '</span></span>' +
+          '<span class="v teal">' + money(p.amount) + '</span></div>';
+      });
+      out += '</div>';
+    }
+  } else {
+    var byDay = {};
+    sales.forEach(function(s){ var k = dayKey(s.at); byDay[k] = byDay[k] || []; byDay[k].push(s); });
+    var keys = Object.keys(byDay).sort().reverse();
+    if(!keys.length) out += '<p class="empty">مفيش مبيعات في الشهر ده.</p>';
+    else {
+      out += '<h2>يوم بيوم</h2><div>';
+      keys.forEach(function(k){
+        var tt = repTotals(byDay[k]);
+        out += '<button class="row" data-act="rep-jump" data-id="' + k + '">' +
+          '<span class="main"><span class="name">' + esc(dayLabel(k)) + '</span><span class="detail">' + qty(tt.count) + ' فاتورة · ' + money(tt.ws) + ' جملة</span></span>' +
+          '<span class="val">' + money(tt.total) + '</span></button>';
+      });
+      out += '</div>';
+    }
+  }
   return out;
 }
 
@@ -1482,6 +1579,9 @@ document.addEventListener('click', function(ev){
   else if(act === 'print'){ setPageSize(ui.printSize); try{ window.print(); }catch(e){} }
   else if(act === 'set-size'){ ui.printSize = el.getAttribute('data-size') === 'a4' ? 'a4' : '80'; setPageSize(ui.printSize); render(); }
   else if(act === 'store-filter'){ ui.storeFilter = el.getAttribute('data-val') || 'all'; render(); }
+  else if(act === 'rep-mode'){ ui.repMode = el.getAttribute('data-val') === 'month' ? 'month' : 'day'; render(); }
+  else if(act === 'rep-today'){ ui.repDate = todayKey(); ui.repMode = 'day'; render(); }
+  else if(act === 'rep-jump'){ ui.repDate = id; ui.repMode = 'day'; render(); }
   else if(act === 'store-sort'){ ui.storeSort = el.getAttribute('data-val') || ''; render(); }
   else if(act === 'bt-open'){ bt.panel = true; render(); }
   else if(act === 'bt-close'){ bt.panel = false; render(); }
@@ -1761,6 +1861,7 @@ document.addEventListener('touchstart', function(ev){
 document.addEventListener('change', function(ev){
   var cel = ev.target;
   var cact = cel && cel.getAttribute && cel.getAttribute('data-act');
+  if(cact === 'rep-date'){ if(cel.value){ ui.repDate = cel.value; } render(); return; }
   if(cact === 'cart-qty'){
     var pid = cel.getAttribute('data-id');
     var pr = db.products.filter(function(x){ return x.id === pid; })[0];
