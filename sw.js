@@ -1,4 +1,4 @@
-const C = 'shop-shell-v3';
+const C = 'shop-shell-v4';
 const ASSETS = ['./', './index.html', './fb.js', './fb-config.js', './sync.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(C).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
