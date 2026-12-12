@@ -431,6 +431,7 @@
   auth.onAuthStateChanged(function(u){
     S.user = u || null;
     S.ready = true;
+    S.busy = false;
     if(!u){
       S.member = null; S.shopId = ''; S.members = []; unsubAll();
       S.view = 'login'; S.err = ''; r(); return;
@@ -450,7 +451,7 @@
       var em = val('sx-email').trim(), pw = val('sx-pass');
       if(!em || !pw){ S.err = 'اكتب الإيميل والباسورد.'; r(); return; }
       S.busy = true; S.err = ''; r();
-      auth.signInWithEmailAndPassword(em, pw).catch(function(e){ S.busy = false; S.err = arErr(e); r(); });
+      auth.signInWithEmailAndPassword(em, pw).then(function(){ S.busy = false; }).catch(function(e){ S.busy = false; S.err = arErr(e); r(); });
     }
     else if(a === 'signup'){
       var em2 = val('sx-email').trim(), pw2 = val('sx-pass');
