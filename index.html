@@ -284,6 +284,11 @@ function stockOf(p){
   return base + d;
 }
 function repName(){ return (window.SYNC && window.SYNC.member && window.SYNC.member.name) ? window.SYNC.member.name : ''; }
+/* هل الجهاز ده لصاحب المحل؟ لو مفيش تزامن، كل حاجة متاحة زي الأول */
+function amOwner(){
+  if(!window.SYNC || !window.SYNC.on || !window.SYNC.member || !window.SYNC.member.role) return true;
+  return window.SYNC.member.role === 'owner';
+}
 function syncRec(col, rec){ try{ if(window.SYNC && window.SYNC.push) window.SYNC.push(col, rec); }catch(e){} }
 function addMove(productId, delta, kind, note, ref){
   if(!delta) return null;
@@ -413,9 +418,9 @@ function viewStore(){
   if(ui.supply) out += supplyPanel();
   out += '<div class="stats"><div class="stat"><span>أصناف</span><b>' + qty(db.products.length) + '</b></div>' +
          '<div class="stat"><span>قيمة المخزون</span><b>' + money(stockValue()) + '</b></div></div>';
-  if(!ui.editing && !ui.supply) out += '<div class="actions"><button class="secondary" data-act="new-product">إضافة صنف جديد</button>' +
+  if(!ui.editing && !ui.supply && amOwner()) out += '<div class="actions"><button class="secondary" data-act="new-product">إضافة صنف جديد</button>' +
     '<button class="secondary" data-act="supply-open">توريد / استلام كمية</button></div>';
-  if(missing) out += '<p class="note">' + qty(missing) + ' صنف لسه من غير سعر. دوس «تعديل» قصاده وحط السعر والكمية.</p>';
+  if(missing) out += '<p class="note">' + qty(missing) + ' صنف لسه من غير سعر.' + (amOwner() ? ' دوس «تعديل» قصاده وحط السعر والكمية.' : '') + '</p>';
   out += '<div class="tools" style="margin-top:14px"><div class="chips">' +
     chip('store-filter','all','الكل (' + qty(db.products.length) + ')', ui.storeFilter === 'all') +
     chip('store-filter','out','خلصان (' + qty(outCount) + ')', ui.storeFilter === 'out') +
@@ -441,20 +446,23 @@ function viewStore(){
       if(p.price > 0 && stk < 0) val = '<span class="val red">عجز ' + qty(-stk) + '</span>';
       else if(p.price > 0 && stk <= 0) val = '<span class="val red">خلص</span>';
       else if(p.price > 0 && stk <= 5) val = '<span class="val quiet">قرب يخلص</span>';
+      var inner = '<span class="name">' + esc(p.name) + '</span><span class="detail">' + detail + '</span>';
+      var owner = amOwner();
       out += '<div class="prow">' +
-             '<button class="pmain" data-act="edit-product" data-id="' + p.id + '">' +
-             '<span class="name">' + esc(p.name) + '</span><span class="detail">' + detail + '</span></button>' +
+             (owner ? '<button class="pmain" data-act="edit-product" data-id="' + p.id + '">' + inner + '</button>'
+                    : '<span class="pmain">' + inner + '</span>') +
              val +
-             '<span class="pacts">' +
-             '<button class="mini" data-act="edit-product" data-id="' + p.id + '">تعديل</button>' +
-             '<button class="mini danger" data-act="delete-product" data-id="' + p.id + '">حذف</button>' +
-             '</span></div>';
+             (owner ? '<span class="pacts">' +
+               '<button class="mini" data-act="edit-product" data-id="' + p.id + '">تعديل</button>' +
+               '<button class="mini danger" data-act="delete-product" data-id="' + p.id + '">حذف</button>' +
+             '</span>' : '') + '</div>';
     });
     out += '</div>';
   }
   return out;
 }
 function deletePanel(id){
+  if(!amOwner()){ ui.deleting = null; return ''; }
   var p = db.products.filter(function(x){ return x.id === id; })[0];
   if(!p){ ui.deleting = null; return ''; }
   return '<div class="panel"><div class="head"><b>تحذف «' + esc(p.name) + '»؟</b>' +
@@ -464,6 +472,7 @@ function deletePanel(id){
     '<button class="secondary" data-act="cancel-delete">إلغاء</button></div></div>';
 }
 function productPanel(){
+  if(!amOwner()){ ui.editing = null; return ''; }
   var editing = ui.editing === 'new' ? null : db.products.filter(function(p){ return p.id === ui.editing; })[0];
   var name = editing ? editing.name : '';
   var price = editing && editing.price ? editing.price : '';
@@ -481,6 +490,7 @@ function productPanel(){
 }
 
 function supplyPanel(){
+  if(!amOwner()){ ui.supply = null; return ''; }
   var sup = ui.supply || {};
   if(!sup.productId){
     var q = (sup.query || '').trim();
@@ -570,7 +580,7 @@ function customerPanel(id){
     '<button class="secondary" data-act="start-payment" data-id="' + c.id + '">تسجيل دفعة</button></div>';
   out += '<div class="actions"><button class="secondary" data-act="open-statement" data-id="' + c.id + '">كشف حساب وطباعة</button></div>';
   out += '<div class="actions"><button class="ghost" data-act="edit-customer" data-id="' + c.id + '">تعديل بياناته</button>' +
-    '<button class="ghost" data-act="delete-customer" data-id="' + c.id + '">حذف العميل</button></div>';
+    (amOwner() ? '<button class="ghost" data-act="delete-customer" data-id="' + c.id + '">حذف العميل</button>' : '') + '</div>';
   if(hist.length){
     out += '<div class="hist"><div class="sub">آخر العمليات</div>';
     hist.forEach(function(h){
@@ -841,7 +851,7 @@ function viewSummary(){
     '<p class="note">خد نسخة كل فترة واحفظها في رسالة واتساب لنفسك، عشان لو الموبايل اتفرمت أو الملف اتمسح ترجع كل حاجة زي ما هي.</p>' +
     '<div class="actions"><button class="primary" data-act="save-copy">حفظ نسخة فيها البرنامج والبيانات</button>' +
     '<button class="secondary" data-act="save-json">حفظ البيانات لوحدها</button>' +
-    '<button class="secondary" data-act="open-copy">فتح نسخة قديمة</button></div>' +
+    (amOwner() ? '<button class="secondary" data-act="open-copy">فتح نسخة قديمة</button>' : '') + '</div>' +
     '<input type="file" id="restore-file" accept=".html,.htm,.json,text/html,application/json" style="display:none">';
 
   if(ui.showBackup){
@@ -857,7 +867,7 @@ function viewSummary(){
       '<textarea id="restore-text" rows="5" placeholder="{&quot;version&quot;:1,...}"></textarea></label>' +
       '<div class="actions"><button class="secondary" data-act="restore-text">استرجاع النص</button>' +
       '<button class="ghost" data-act="cancel-restore">إلغاء</button></div>';
-  } else {
+  } else if(amOwner()){
     out += '<div class="actions"><button class="ghost" data-act="start-restore">عندي نص نسخة قديمة</button></div>';
   }
   if(ui.restoreError) out += '<p class="err">' + esc(ui.restoreError) + '</p>';
@@ -1350,10 +1360,13 @@ document.addEventListener('click', function(ev){
     }
     render();
   }
-  else if(act === 'new-product'){ ui.editing = 'new'; ui.screen='store'; render(); }
-  else if(act === 'edit-product'){ ui.editing = id; render(); }
+  else if(act === 'new-product'){
+    if(!amOwner()) return; ui.editing = 'new'; ui.screen='store'; render(); }
+  else if(act === 'edit-product'){
+    if(!amOwner()) return; ui.editing = id; render(); }
   else if(act === 'close-panel'){ ui.editing = null; ui.deleting = null; ui.openCustomer = null; ui.paying = null; ui.creatingCustomer = false; ui.pickingCustomer = false; ui.restoreError=''; render(); }
   else if(act === 'save-product'){
+    if(!amOwner()) return;
     var nm = document.getElementById('pf-name').value.trim();
     var pr = parseNum(document.getElementById('pf-price').value);
     var st = parseNum(document.getElementById('pf-stock').value);
@@ -1374,10 +1387,13 @@ document.addEventListener('click', function(ev){
     }
     ui.editing = null; saveDB(); render();
   }
-  else if(act === 'supply-open'){ ui.supply = {productId:null, query:''}; ui.editing = null; render(); }
+  else if(act === 'supply-open'){
+    if(!amOwner()) return; ui.supply = {productId:null, query:''}; ui.editing = null; render(); }
   else if(act === 'supply-close'){ ui.supply = null; render(); }
-  else if(act === 'supply-pick'){ ui.supply = {productId:id, query:''}; render(); }
+  else if(act === 'supply-pick'){
+    if(!amOwner()) return; ui.supply = {productId:id, query:''}; render(); }
   else if(act === 'supply-save'){
+    if(!amOwner()) return;
     var sq = parseNum(document.getElementById('sup-qty').value);
     var sn = (document.getElementById('sup-note').value || '').trim();
     if(!sq || sq <= 0){ showErr('sup-err','اكتب الكمية اللي وصلت.'); return; }
@@ -1385,9 +1401,11 @@ document.addEventListener('click', function(ev){
     if(mv) syncRec('moves', mv);
     ui.supply = null; saveDB(); render();
   }
-  else if(act === 'delete-product'){ ui.deleting = id; ui.editing = null; render(); }
+  else if(act === 'delete-product'){
+    if(!amOwner()) return; ui.deleting = id; ui.editing = null; render(); }
   else if(act === 'cancel-delete'){ ui.deleting = null; render(); }
   else if(act === 'confirm-delete-product'){
+    if(!amOwner()) return;
     db.products = db.products.filter(function(p){ return p.id !== id; });
     ui.deleting = null; ui.editing = null; saveDB(); render();
   }
@@ -1416,6 +1434,7 @@ document.addEventListener('click', function(ev){
     ui.paying = null; saveDB(); render();
   }
   else if(act === 'delete-customer'){
+    if(!amOwner()) return;
     var has = db.sales.some(function(s){ return s.customerId === id; }) || db.payments.some(function(p){ return p.customerId === id; });
     if(has){ ui.flash = 'مش هينفع تحذف عميل ليه فواتير أو دفعات.'; ui.restoreError = ''; alertBox('مش هينفع تحذف عميل ليه فواتير أو دفعات. امسح فواتيره الأول لو لازم.'); return; }
     if(!el.getAttribute('data-confirm')){ el.setAttribute('data-confirm','1'); el.textContent = 'متأكد؟ دوس تاني للحذف'; return; }
