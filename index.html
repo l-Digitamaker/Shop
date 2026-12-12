@@ -938,7 +938,7 @@ function viewReports(){
   var sales, t, collected = 0, pays = [];
   if(mode === 'day'){
     sales = db.sales.filter(function(s){ return dayKey(s.at) === d; }).sort(function(a,b){ return a.at < b.at ? 1 : -1; });
-    pays = db.payments.filter(function(p){ return dayKey(p.at) === d; });
+    pays = db.payments.filter(function(p){ return dayKey(p.at) === d && !p.saleId; });
     collected = pays.reduce(function(a,p){ return a + p.amount; },0);
     t = repTotals(sales);
     out += '<p class="note" style="margin:0 0 8px">' + esc(dayLabel(d)) + '</p>';
@@ -949,9 +949,9 @@ function viewReports(){
     out += '<p class="note" style="margin:0 0 8px">شهر ' + esc(monthName(m)) + '</p>';
   }
   out += '<div class="stats">' + repStat('إجمالي المبيعات', money(t.total)) + repStat('عدد الفواتير', qty(t.count)) + '</div>';
-  out += '<div class="stats">' + repStat('آجل على الحساب', money(t.credit)) + repStat('مدفوع مع الفواتير', money(t.cash)) + '</div>';
+  out += '<div class="stats">' + repStat('نقدي مع الفواتير', money(t.cash)) + repStat('آجل على الحساب', money(t.credit)) + '</div>';
   if(mode === 'day'){
-    out += '<div class="stats">' + repStat('دفعات مستلمة', money(collected)) + repStat('عدد الخراطيش', qty(t.units)) + '</div>';
+    out += '<div class="stats">' + repStat('دفعات على الحساب', money(collected)) + repStat('عدد الخراطيش', qty(t.units)) + '</div>';
   } else {
     out += '<div class="stats">' + repStat('عدد الخراطيش', qty(t.units)) + repStat('أيام فيها بيع', qty(Object.keys(sales.reduce(function(a,s){ a[dayKey(s.at)] = 1; return a; },{})).length)) + '</div>';
   }
@@ -971,7 +971,7 @@ function viewReports(){
       out += '</div>';
     }
     if(pays.length){
-      out += '<h2>دفعات اليوم</h2><div>';
+      out += '<h2>دفعات على الحساب</h2><div>';
       pays.forEach(function(p){
         var c = db.customers.filter(function(x){ return x.id === p.customerId; })[0];
         out += '<div class="line"><span class="m"><span class="t">' + esc(c ? c.name : 'عميل') + '</span><span class="d">' + timeLabel(p.at) + '</span></span>' +
