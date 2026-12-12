@@ -271,6 +271,7 @@ function uid(prefix){ return prefix + Date.now().toString(36) + Math.random().to
 function total(customerId){ return db.sales.reduce(function(s,x){ return x.customerId===customerId ? s+x.total : s; },0); }
 function paid(customerId){ return db.payments.reduce(function(s,x){ return x.customerId===customerId ? s+x.amount : s; },0); }
 function balance(customerId){ return total(customerId) - paid(customerId); }
+function limitOf(c){ var v = c ? num(c.debtLimit) : 0; return v > 0 ? v : 0; }
 function owedTotal(){ return db.customers.reduce(function(s,c){ return s + Math.max(0, balance(c.id)); },0); }
 function stockValue(){ return db.products.reduce(function(s,p){ return s + p.price*stockOf(p); },0); }
 /* المخزون = رصيد البداية + التوريد - المبيعات + الجرد */
@@ -555,6 +556,7 @@ function customerForm(){
   return '<div class="panel"><div class="head"><b>عميل جديد</b><button class="close" data-act="close-panel" aria-label="إغلاق">×</button></div>' +
     '<label class="field"><span>اسم العميل</span><input type="text" id="cf-name" placeholder="مثال: محمود"></label>' +
     '<label class="field"><span>رقم الموبايل</span><input type="text" class="num" inputmode="tel" id="cf-phone" placeholder="01xxxxxxxxx"></label>' +
+    (amOwner() ? '<label class="field"><span>حد الأجل (ج.م) — اختياري</span><input type="text" class="num" inputmode="decimal" id="cf-limit" placeholder="مثال: 500. فاضي = من غير حد"></label>' : '') +
     '<p class="err" id="cf-err" style="display:none"></p>' +
     '<div class="actions"><button class="primary" data-act="save-customer">إضافة العميل</button></div></div>';
 }
@@ -580,6 +582,18 @@ function customerPanel(id){
     '<div class="stat"><span>إجمالي مشترياته</span><b>' + money(total(c.id)) + '</b></div>' +
     '<div class="stat"><span>دفع</span><b>' + money(paid(c.id)) + '</b></div></div>';
   if(b < 0) out += '<p class="note">دفع زيادة ' + money(-b) + '، فالرصيد ليه.</p>';
+  var lim = limitOf(c);
+  if(lim > 0){
+    var room = lim - Math.max(0,b);
+    out += '<p class="note">حد الأجل: <b>' + money(lim) + '</b>' + (room > 0 ? ' · باقي له ' + money(room) : ' · وصل للحد') + '</p>';
+  } else if(amOwner()){
+    out += '<p class="note">مفيش حد أجل متحدد للعميل ده.</p>';
+  }
+  if(amOwner()){
+    out += '<label class="field"><span>حد الأجل (ج.م) — لصاحب المحل فقط</span>' +
+      '<input type="text" class="num" inputmode="decimal" id="cl-amount" value="' + (lim > 0 ? lim : '') + '" placeholder="اكتب المبلغ، أو 0 = من غير حد"></label>' +
+      '<div class="actions"><button class="secondary" data-act="save-limit" data-id="' + c.id + '">حفظ حد الأجل</button></div>';
+  }
   out += '<div class="actions"><button class="primary" data-act="sell-to" data-id="' + c.id + '">بيع للعميل ده</button>' +
     '<button class="secondary" data-act="start-payment" data-id="' + c.id + '">تسجيل دفعة</button></div>';
   out += '<div class="actions"><button class="secondary" data-act="open-statement" data-id="' + c.id + '">كشف حساب وطباعة</button></div>';
@@ -726,7 +740,8 @@ function viewSale(){
 
   out += '<h2>العميل</h2>';
   if(c){
-    out += '<div class="pick"><b>' + esc(c.name) + '</b><span>عليه ' + money(Math.max(0,balance(c.id))) + '</span>' +
+    out += '<div class="pick"><b>' + esc(c.name) + '</b><span>عليه ' + money(Math.max(0,balance(c.id))) +
+      (limitOf(c) > 0 ? ' · حد الأجل ' + money(limitOf(c)) : '') + '</span>' +
       '<button class="ghost" data-act="change-customer">تغيير</button></div>';
   } else if(!ui.pickingCustomer && !ui.creatingCustomer){
     out += '<p class="empty">اختار العميل اللي بيشتري الأول.</p>';
@@ -1420,10 +1435,23 @@ document.addEventListener('click', function(ev){
     var phone = document.getElementById('cf-phone').value.trim();
     if(!cname){ showErr('cf-err','اكتب اسم العميل الأول.'); return; }
     var cid = uid('c');
-    var nc = {id:cid, name:cname, phone:phone, createdAt:new Date().toISOString(), updatedAt:Date.now()};
+    var climEl = document.getElementById('cf-limit');
+    var clim = (amOwner() && climEl) ? parseNum(climEl.value) : 0;
+    var nc = {id:cid, name:cname, phone:phone, debtLimit:(clim > 0 ? Math.round(clim*100)/100 : 0), createdAt:new Date().toISOString(), updatedAt:Date.now()};
     db.customers.push(nc); syncRec('customers', nc);
     ui.creatingCustomer = false;
     if(ui.screen === 'sale'){ ui.saleCustomer = cid; ui.pickingCustomer = false; }
+    saveDB(); render();
+  }
+  else if(act === 'save-limit'){
+    if(!amOwner()) return;
+    var limEl = document.getElementById('cl-amount');
+    var limV = limEl ? parseNum(limEl.value) : 0;
+    var lc = db.customers.filter(function(x){ return x.id === id; })[0];
+    if(!lc) return;
+    lc.debtLimit = limV > 0 ? Math.round(limV*100)/100 : 0;
+    lc.updatedAt = Date.now();
+    syncRec('customers', lc);
     saveDB(); render();
   }
   else if(act === 'open-customer'){ ui.openCustomer = id; ui.paying = null; render(); }
@@ -1458,6 +1486,13 @@ document.addEventListener('click', function(ev){
     var saleLines = chosen.map(function(p){ return {productId:p.id, name:p.name, qty:ui.cart[p.id], price:p.price}; });
     var sum = saleLines.reduce(function(a,l){ return a + l.price*l.qty; },0);
     var before = balance(cust.id);
+    var lim = limitOf(cust);
+    var afterBal = Math.round((before + sum)*100)/100;
+    if(!amOwner() && lim > 0 && afterBal > lim){
+      alertBox('حد الأجل بتاع ' + cust.name + ' ' + money(lim) + ' ج.م، وعليه دلوقتي ' + money(Math.max(0,before)) +
+        '. الفاتورة دي هتخليه ' + money(afterBal) + '. مش هينفع نسجلها — كلم صاحب المحل لو محتاج يزوّد الحد.');
+      return;
+    }
     var sale = {id:uid('s'), no:nextInvoiceNo(), customerId:cust.id, at:new Date().toISOString(), total:Math.round(sum*100)/100, paid:0,
                 rep:repName(), updatedAt:Date.now(), lines:saleLines};
     db.sales.push(sale);
