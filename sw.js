@@ -1,5 +1,6 @@
-const C = 'shop-shell-v4';
-const ASSETS = ['./', './index.html', './fb.js', './fb-config.js', './sync.js'];
+const C = 'shop-shell-v5';
+const ASSETS = ['./', './index.html', './manifest.json', './fb.js', './fb-config.js', './sync.js',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(C).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
