@@ -894,7 +894,7 @@ function viewSale(){
     out += '</div>';
   }
   out += '<div class="big"><span>الإجمالي</span><b>' + money(sum) + '</b><i>' + qty(units) + ' خرطوشة</i></div>';
-  out += '<div class="actions"><button class="primary" data-act="save-sale"' + (c && lines.length ? '' : ' disabled') + '>تسجيل البيع</button>' +
+  out += '<div class="actions"><button class="primary" data-act="save-sale">تسجيل البيع</button>' +
     (lines.length ? '<button class="ghost" data-act="clear-cart">مسح الفاتورة</button>' : '') + '</div>';
   if(!c || !lines.length) out += '<p class="note">' + (!c ? 'اختار العميل الأول، وبعدين حدد الأصناف.' : 'حدد صنف واحد على الأقل بزرار +.') + '</p>';
   out += '<p class="note">البيع بيتسجل على حساب العميل، والكمية بتنقص من المخزن في نفس اللحظة.</p>';
@@ -1641,9 +1641,14 @@ document.addEventListener('click', function(ev){
   }
   else if(act === 'clear-cart'){ ui.cart = {}; ui.cartC = {}; render(); }
   else if(act === 'save-sale'){
+    var aeQ = document.activeElement;
+    if(aeQ && aeQ.getAttribute && aeQ.getAttribute('data-act') === 'cart-qty'){
+      commitCartQty(db.products.filter(function(x){ return x.id === aeQ.getAttribute('data-id'); })[0], aeQ.value);
+    }
     var cust = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0];
     var chosen = db.products.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
-    if(!cust || !chosen.length) return;
+    if(!cust){ alertBox('اختار العميل الأول من فوق، وبعدين حدد الأصناف.'); return; }
+    if(!chosen.length){ alertBox('مفيش أصناف في الفاتورة. دوس + قصاد الصنف أو اكتب الكمية في الخانة.'); return; }
     var saleWs = !!ui.wsMode;
     var commitSale = function(){
       var saleLines = [];
