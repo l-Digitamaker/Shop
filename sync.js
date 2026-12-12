@@ -99,12 +99,17 @@
 
   S.summaryHTML = function(){
     if(!S.on || !S.shopId) return '';
+    var iAmOwner = !!(S.member && S.member.role === 'owner');
     var out = '<h2>التزامن والمناديب</h2><div class="panel">';
-    out += '<p class="btstate">كود المحل: <b style="letter-spacing:3px;font-size:15px">' + esc(S.code || '—') + '</b></p>';
-    out += '<p class="note">ابعت الكود ده لكل مندوب. بيعمل «حساب جديد» وبعدها «دخول بالكود». كل مندوب بحساب لوحده عشان تعرف مين باع ايه.</p>';
+    if(iAmOwner){
+      out += '<p class="btstate">كود المحل: <b style="letter-spacing:3px;font-size:15px">' + esc(S.code || '—') + '</b></p>';
+      out += '<p class="note">ابعت الكود ده لكل مندوب. بيعمل «حساب جديد» وبعدها «دخول بالكود». كل مندوب بحساب لوحده عشان تعرف مين باع ايه.</p>';
+    } else {
+      out += '<p class="btstate">انت داخل كمندوب: <b>' + esc((S.member && S.member.name) || '') + '</b></p>';
+      out += '<p class="note">كل اللي بتسجله من الجهاز ده بيظهر لصاحب المحل على طول. الأسعار والأصناف والمخزن بتتظبط من عند صاحب المحل.</p>';
+    }
     if(S.members && S.members.length){
       out += '<div style="margin-top:10px">';
-      var iAmOwner = S.member && S.member.role === 'owner';
       S.members.forEach(function(m){
         out += '<div class="line"><span class="m"><span class="t">' + esc(m.name || m.email) + '</span>' +
           '<span class="d">' + esc(m.email || '') + ' · ' + (m.role === 'owner' ? 'صاحب المحل' : 'مندوب') + '</span></span>' +
