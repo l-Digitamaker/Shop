@@ -93,6 +93,8 @@ button.mini.danger{color:var(--red);border-color:rgba(190,40,40,.3)}
 .step button:disabled{color:var(--ink4);cursor:default}
 .step .n{min-width:24px;text-align:center;font-weight:600;color:var(--ink3);font-variant-numeric:tabular-nums}
 .step .n.on{color:var(--teal)}
+.qtyin{width:62px;height:40px;text-align:center;font:inherit;font-weight:600;font-variant-numeric:tabular-nums;
+  border:1px solid var(--hair);border-radius:8px;background:var(--white);color:var(--ink);padding:0 4px}
 label.field{display:block;margin:0 0 12px}
 label.field span{display:block;color:var(--ink2);font-size:12px;margin-bottom:6px}
 input[type=text],input[type=search],input[type=password],textarea{width:100%;height:50px;padding:0 14px;border:1px solid var(--hair);border-radius:6px;
@@ -278,6 +280,24 @@ function cartonPriceOf(p){ var v = num(p && p.cartonPrice); return v > 0 ? v : 0
 function hasCarton(p){ return cartonPriceOf(p) > 0; }
 function wsPriceOf(p){ var v = num(p && p.wsPrice); return v > 0 ? v : 0; }
 function isWholesaleCustomer(c){ return !!c && c.kind === 'wholesale'; }
+/* الوحدة لكل صنف: خرطوشة أو كرتونة، والكرتونة بتتحسب بالكسور (0.5 كرتونة) */
+function fmtQ(v){ var n = Math.round((Number(v) || 0) * 100) / 100; return String(n); }
+function unitOfProduct(p){ return (ui.unit && ui.unit[p.id] === 'carton' && cartonOf(p) > 1) ? 'carton' : 'single'; }
+function unitLabel(p){ return unitOfProduct(p) === 'carton' ? 'كرتونة' : 'خرطوشة'; }
+function unitPriceOf(p, ws){
+  if(unitOfProduct(p) === 'carton'){
+    var per = cartonOf(p);
+    if(ws) return Math.round(wsPriceOf(p) * per * 100) / 100;
+    return cartonPriceOf(p) > 0 ? cartonPriceOf(p) : Math.round(p.price * per * 100) / 100;
+  }
+  return ws ? wsPriceOf(p) : p.price;
+}
+function singlesOfProduct(p, q){ return unitOfProduct(p) === 'carton' ? Math.round(q * cartonOf(p)) : Math.round(q); }
+function stockInUnit(p){
+  var st = stockOf(p), per = cartonOf(p);
+  if(unitOfProduct(p) === 'carton') return fmtQ(st / per) + ' كرتونة (' + qty(st) + ' خرطوشة)';
+  return qty(st) + ' خرطوشة';
+}
 function stockText(p){
   var st = stockOf(p);
   if(!hasCarton(p)) return qty(st) + ' خرطوشة';
@@ -373,7 +393,7 @@ var ui = {
   paying:null, saleCustomer:null, saleQuery:'', cart:{}, cartC:{}, showBackup:false, restoring:false,
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
-  storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail'
+  storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}
 };
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
@@ -595,7 +615,7 @@ function customerPanel(id){
   if(!c) return '';
   var b = balance(c.id);
   var hist = db.sales.filter(function(s){ return s.customerId === c.id; }).map(function(s){
-      return {id:s.id, saleId:s.id, at:s.at, label:'فاتورة' + (s.kind === 'wholesale' ? ' جملة' : '') + ' #' + saleNo(s) + ' · ' + qty(s.lines.reduce(function(a,l){ return a+l.qty; },0)) + ' وحدة', amount:s.total, credit:false};
+      return {id:s.id, saleId:s.id, at:s.at, label:'فاتورة' + (s.kind === 'wholesale' ? ' جملة' : '') + ' #' + saleNo(s) + ' · ' + qty(s.lines.reduce(function(a,l){ return a + (l.unit === 'carton' ? l.qty * (l.per || 50) : l.qty); },0)) + ' خرطوشة', amount:s.total, credit:false};
     }).concat(db.payments.filter(function(p){ return p.customerId === c.id; }).map(function(p){
       return {id:p.id, at:p.at, label:'دفعة', amount:p.amount, credit:true};
     })).sort(function(a,b2){ return a.at < b2.at ? 1 : -1; }).slice(0,8);
@@ -754,14 +774,14 @@ function viewStatement(){
 function viewSale(){
   var ws = !!ui.wsMode;
   var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); })[0] || null;
-  var priceOf = function(p){ return ws ? wsPriceOf(p) : p.price; };
+  var priceOf = function(p){ return unitPriceOf(p, ws); };
   var sellable = db.products.filter(function(p){ return (ws ? wsPriceOf(p) > 0 : p.price > 0) && stockOf(p) > 0; });
   var q = ui.saleQuery.trim();
   var visible = q ? sellable.filter(function(p){ return matches(p.name, q); }) : sellable;
   var withoutPrice = db.products.filter(function(p){ return ws ? wsPriceOf(p) <= 0 : p.price <= 0; }).length;
-  var lines = sellable.filter(function(p){ return (ui.cart[p.id]||0) > 0 || (ui.cartC[p.id]||0) > 0; });
-  var sum = lines.reduce(function(a,p){ return a + priceOf(p)*(ui.cart[p.id]||0) + (ws ? 0 : cartonPriceOf(p)*(ui.cartC[p.id]||0)); },0);
-  var units = lines.reduce(function(a,p){ return a + (ui.cart[p.id]||0) + (ui.cartC[p.id]||0)*cartonOf(p); },0);
+  var lines = sellable.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
+  var sum = lines.reduce(function(a,p){ return a + priceOf(p)*(ui.cart[p.id]||0); },0);
+  var units = lines.reduce(function(a,p){ return a + singlesOfProduct(p, ui.cart[p.id]||0); },0);
   var out = '';
 
   if(ui.done){
@@ -809,22 +829,23 @@ function viewSale(){
     out += '<div>';
     visible.forEach(function(p){
       var n = ui.cart[p.id] || 0;
-      var nc = ui.cartC[p.id] || 0;
       var per = cartonOf(p);
-      var room = stockOf(p) - n - nc*per;
-      var maxC = Math.floor(room / per);
-      out += '<div class="item"><span class="main" style="display:flex;flex-direction:column;min-width:0;flex:1 1 auto">' +
-        '<span class="name">' + esc(p.name) + '</span><span class="detail">' + money(priceOf(p)) + (ws ? ' · سعر جملة' : '') + ' · باقي ' + stockText(p) + '</span></span>' +
+      var u = unitOfProduct(p);
+      var maxU = u === 'carton' ? (stockOf(p) / per) : stockOf(p);
+      var unitBtns = (per > 1) ? '<span class="chips" style="display:inline-flex;gap:6px">' +
+        '<button class="chip" data-act="cart-unit" data-id="' + p.id + '" data-val="single" aria-pressed="' + (u === 'single') + '">خرطوشة</button>' +
+        '<button class="chip" data-act="cart-unit" data-id="' + p.id + '" data-val="carton" aria-pressed="' + (u === 'carton') + '">كرتونة</button>' +
+        '</span>' : '';
+      out += '<div class="item" style="flex-wrap:wrap;row-gap:8px">' +
+        '<span class="main" style="display:flex;flex-direction:column;min-width:0;flex:1 1 100%">' +
+          '<span class="name">' + esc(p.name) + '</span>' +
+          '<span class="detail">' + money(priceOf(p)) + (u === 'carton' ? ' الكرتونة' : '') + (ws ? ' · سعر جملة' : '') + ' · باقي ' + stockInUnit(p) + '</span>' +
+        '</span>' +
+        '<span style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1 1 100%">' + unitBtns +
         '<span class="step"><button data-act="cart-minus" data-id="' + p.id + '"' + (n ? '' : ' disabled') + ' aria-label="تقليل">−</button>' +
-        '<span class="n' + (n ? ' on' : '') + '">' + n + '</span>' +
-        '<button data-act="cart-plus" data-id="' + p.id + '"' + (room <= 0 ? ' disabled' : '') + ' aria-label="زيادة">+</button></span></div>';
-      if(!ws && hasCarton(p)){
-        out += '<div class="item" style="border-top:0;padding-top:0"><span class="main" style="display:flex;flex-direction:column;min-width:0;flex:1 1 auto">' +
-          '<span class="detail">' + money(cartonPriceOf(p)) + ' الكرتونة · ' + qty(per) + ' خرطوشة</span></span>' +
-          '<span class="step"><button data-act="cartc-minus" data-id="' + p.id + '"' + (nc ? '' : ' disabled') + ' aria-label="تقليل">−</button>' +
-          '<span class="n' + (nc ? ' on' : '') + '">' + nc + '</span>' +
-          '<button data-act="cartc-plus" data-id="' + p.id + '"' + (maxC <= 0 ? ' disabled' : '') + ' aria-label="زيادة">+</button></span></div>';
-      }
+        '<input class="qtyin" data-act="cart-qty" data-id="' + p.id + '" inputmode="decimal" value="' + (n ? fmtQ(n) : '0') + '" aria-label="الكمية">' +
+        '<button data-act="cart-plus" data-id="' + p.id + '"' + (n >= maxU ? ' disabled' : '') + ' aria-label="زيادة">+</button></span>' +
+        '</span></div>';
     });
     out += '</div>';
     if(!visible.length) out += '<p class="empty">مفيش صنف بالاسم ده.</p>';
@@ -837,15 +858,12 @@ function viewSale(){
     out += '<div>';
     lines.forEach(function(p){
       var n = ui.cart[p.id]||0;
-      var nc = ui.cartC[p.id]||0;
-      if(n) out += '<div class="line"><span class="m"><span class="t">' + esc(p.name) + '</span><span class="d">' + qty(n) + ' خرطوشة × ' + money(priceOf(p)) + '</span></span>' +
+      if(n) out += '<div class="line"><span class="m"><span class="t">' + esc(p.name) + '</span><span class="d">' + fmtQ(n) + ' ' + unitLabel(p) + ' × ' + money(priceOf(p)) + '</span></span>' +
         '<span class="v">' + money(priceOf(p)*n) + '</span></div>';
-      if(!ws && nc) out += '<div class="line"><span class="m"><span class="t">' + esc(p.name) + '</span><span class="d">' + qty(nc) + ' كرتونة × ' + money(cartonPriceOf(p)) + '</span></span>' +
-        '<span class="v">' + money(cartonPriceOf(p)*nc) + '</span></div>';
     });
     out += '</div>';
   }
-  out += '<div class="big"><span>الإجمالي</span><b>' + money(sum) + '</b><i>' + qty(units) + ' علبة</i></div>';
+  out += '<div class="big"><span>الإجمالي</span><b>' + money(sum) + '</b><i>' + qty(units) + ' خرطوشة</i></div>';
   out += '<div class="actions"><button class="primary" data-act="save-sale"' + (c && lines.length ? '' : ' disabled') + '>تسجيل البيع</button>' +
     (lines.length ? '<button class="ghost" data-act="clear-cart">مسح الفاتورة</button>' : '') + '</div>';
   if(!c || !lines.length) out += '<p class="note">' + (!c ? 'اختار العميل الأول، وبعدين حدد الأصناف.' : 'حدد صنف واحد على الأقل بزرار +.') + '</p>';
@@ -1551,25 +1569,37 @@ document.addEventListener('click', function(ev){
   else if(act === 'pick-customer'){ ui.saleCustomer = id; ui.pickingCustomer = false; render(); }
   else if(act === 'change-customer'){ ui.pickingCustomer = true; render(); }
   else if(act === 'cart-plus'){ var pp = db.products.filter(function(p){ return p.id === id; })[0];
-    ui.cart[id] = Math.min(stockOf(pp), (ui.cart[id]||0) + 1); render(); }
-  else if(act === 'cart-minus'){ ui.cart[id] = Math.max(0, (ui.cart[id]||0) - 1); render(); }
-  else if(act === 'cartc-plus'){ var pc = db.products.filter(function(p){ return p.id === id; })[0];
-    if(!pc) return;
-    var perC = cartonOf(pc), roomC = stockOf(pc) - (ui.cart[pc.id]||0) - (ui.cartC[pc.id]||0)*perC;
-    ui.cartC[id] = Math.max(0, Math.min(Math.floor(roomC / perC), (ui.cartC[id]||0) + 1)); render(); }
-  else if(act === 'cartc-minus'){ ui.cartC[id] = Math.max(0, (ui.cartC[id]||0) - 1); render(); }
+    if(!pp) return;
+    var maxP = unitOfProduct(pp) === 'carton' ? (stockOf(pp) / cartonOf(pp)) : stockOf(pp);
+    var nv = Math.round(((ui.cart[id]||0) + 1) * 100) / 100;
+    ui.cart[id] = Math.min(Math.round(maxP * 100) / 100, nv); render(); }
+  else if(act === 'cart-minus'){ ui.cart[id] = Math.max(0, Math.round(((ui.cart[id]||0) - 1) * 100) / 100); render(); }
+  else if(act === 'cart-unit'){
+    var pu = db.products.filter(function(p){ return p.id === id; })[0];
+    if(!pu) return;
+    var wantCarton = el.getAttribute('data-val') === 'carton';
+    var singlesNow = singlesOfProduct(pu, ui.cart[id]||0);
+    ui.unit = ui.unit || {};
+    ui.unit[id] = wantCarton ? 'carton' : 'single';
+    var perU = cartonOf(pu);
+    ui.cart[id] = wantCarton ? Math.round((singlesNow / perU) * 100) / 100 : singlesNow;
+    render();
+  }
   else if(act === 'clear-cart'){ ui.cart = {}; ui.cartC = {}; render(); }
   else if(act === 'save-sale'){
     var cust = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0];
-    var chosen = db.products.filter(function(p){ return (ui.cart[p.id]||0) > 0 || (ui.cartC[p.id]||0) > 0; });
+    var chosen = db.products.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
     if(!cust || !chosen.length) return;
     var saleWs = !!ui.wsMode;
     var commitSale = function(){
       var saleLines = [];
       chosen.forEach(function(p){
-        var n = ui.cart[p.id]||0, nc = saleWs ? 0 : (ui.cartC[p.id]||0);
-        if(n) saleLines.push({productId:p.id, name:p.name, qty:n, price:(saleWs ? wsPriceOf(p) : p.price), unit:'single'});
-        if(nc) saleLines.push({productId:p.id, name:p.name, qty:nc, price:cartonPriceOf(p), unit:'carton', per:cartonOf(p)});
+        var qv = Math.round((ui.cart[p.id]||0) * 100) / 100;
+        if(qv <= 0) return;
+        var u = unitOfProduct(p);
+        var ln = {productId:p.id, name:p.name, qty:qv, price:unitPriceOf(p, saleWs), unit:u};
+        if(u === 'carton') ln.per = cartonOf(p);
+        saleLines.push(ln);
       });
       var sum = saleLines.reduce(function(a,l){ return a + l.price*l.qty; },0);
       var before = balance(cust.id);
@@ -1585,11 +1615,11 @@ document.addEventListener('click', function(ev){
       if(saleWs) sale.kind = 'wholesale';
       db.sales.push(sale);
       chosen.forEach(function(p){
-        var totUnits = (ui.cart[p.id]||0) + (ui.cartC[p.id]||0)*cartonOf(p);
+        var totUnits = singlesOfProduct(p, ui.cart[p.id]||0);
         if(totUnits){ var mv = addMove(p.id, -totUnits, 'sale', '', sale.id); if(mv) syncRec('moves', mv); }
       });
       syncRec('sales', sale);
-      var doneUnits = chosen.reduce(function(a,p){ return a + (ui.cart[p.id]||0) + (ui.cartC[p.id]||0)*cartonOf(p); },0);
+      var doneUnits = chosen.reduce(function(a,p){ return a + singlesOfProduct(p, ui.cart[p.id]||0); },0);
       ui.cart = {}; ui.cartC = {};
       ui.done = {total:Math.round(sum*100)/100, name:cust.name, balance:before + Math.round(sum*100)/100, saleId:sale.id, no:sale.no, units:doneUnits};
       saveDB(); render();
@@ -1645,6 +1675,23 @@ document.addEventListener('input', function(ev){
 });
 
 document.addEventListener('change', function(ev){
+  var cel = ev.target;
+  var cact = cel && cel.getAttribute && cel.getAttribute('data-act');
+  if(cact === 'cart-qty'){
+    var pid = cel.getAttribute('data-id');
+    var pr = db.products.filter(function(x){ return x.id === pid; })[0];
+    if(!pr) return;
+    var u = unitOfProduct(pr);
+    var maxQ = u === 'carton' ? (stockOf(pr) / cartonOf(pr)) : stockOf(pr);
+    var v = parseNum(cel.value);
+    if(v === null || v < 0) v = 0;
+    v = Math.round(v * 100) / 100;
+    if(v > maxQ) v = Math.round(maxQ * 100) / 100;
+    if(u === 'single') v = Math.round(v);
+    ui.cart[pid] = v;
+    render();
+    return;
+  }
   if(ev.target && ev.target.id === 'restore-file'){
     var file = ev.target.files && ev.target.files[0];
     if(!file) return;
