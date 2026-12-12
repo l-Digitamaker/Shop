@@ -1,0 +1,401 @@
+/* =========================================================================
+   التزامن بين الأجهزة (Firebase) — ملف مستقل عن البرنامج الأساسي
+   لو مفيش إعدادات Firebase، الملف ده بيسكت والبرنامج بيفضل شغال على الجهاز لوحده.
+   ========================================================================= */
+(function(){
+  var CFG = window.FIREBASE_CONFIG || null;
+  var fb = window.firebase || null;
+  var S = {on:false, ready:true, user:null, member:null, shopId:'', code:'', status:'', ok:false, err:'',
+           view:'login', name:'', members:[], online:(navigator.onLine !== false), lastSync:0, busy:false};
+  window.SYNC = S;
+  if(!CFG || !CFG.apiKey || !fb) return;
+
+  S.on = true; S.ready = false;
+
+  fb.initializeApp(CFG);
+  var auth = fb.auth();
+  var store = fb.firestore();
+  if(CFG.emulator){
+    try{ auth.useEmulator('http://' + CFG.emulator.host + ':' + (CFG.emulator.authPort || 9099)); }catch(e){}
+    try{ store.useEmulator(CFG.emulator.host, CFG.emulator.firestorePort || 8080); }catch(e){}
+  }
+  try{ store.enablePersistence({synchronizeTabs:true}).catch(function(){}); }catch(e){}
+
+  var unsubs = [], remote = {}, firsts = 0, pushedAll = false;
+
+  function r(){ if(typeof render === 'function') render(); }
+  function val(id){ var e = document.getElementById(id); return e ? String(e.value || '') : ''; }
+  function nowMs(){ return Date.now(); }
+  function isoNow(){ return new Date().toISOString(); }
+  function saveShopId(id){ try{ window.localStorage.setItem('shop-sync-v1', id); }catch(e){} }
+  function savedShopId(){ try{ return window.localStorage.getItem('shop-sync-v1') || ''; }catch(e){ return ''; } }
+
+  function arErr(e){
+    var c = (e && e.code) || '';
+    if(c.indexOf('invalid-credential') >= 0 || c.indexOf('wrong-password') >= 0 || c.indexOf('user-not-found') >= 0) return 'الإيميل أو الباسورد مش مظبوط.';
+    if(c.indexOf('invalid-email') >= 0) return 'الإيميل مش مكتوب صح.';
+    if(c.indexOf('email-already-in-use') >= 0) return 'الإيميل ده معمول له حساب قبل كده، دوس دخول.';
+    if(c.indexOf('weak-password') >= 0) return 'الباسورد لازم ٦ حروف على الأقل.';
+    if(c.indexOf('network') >= 0 || c.indexOf('unavailable') >= 0) return 'مفيش نت دلوقتي.';
+    if(c.indexOf('too-many-requests') >= 0) return 'محاولات كتير. استنى شوية وجرب تاني.';
+    if(c.indexOf('permission-denied') >= 0) return 'مش مسموح بالعملية دي. اتأكد من كود المحل أو من صلاحياتك.';
+    if(c.indexOf('missing') >= 0 || c.indexOf('invalid-argument') >= 0) return 'في بيانات ناقصة.';
+    return (e && e.message) ? e.message : 'حصل خطأ.';
+  }
+
+  /* ---------------- الشاشات ---------------- */
+  function loadingScreen(){
+    return '<div class="panel"><p class="note" style="margin:0">بنجهّز التزامن...</p></div>';
+  }
+  function loginScreen(){
+    var signup = S.view === 'signup';
+    var out = '<div class="panel"><div class="head"><b>' + (signup ? 'حساب جديد' : 'دخول') + '</b></div>';
+    out += '<p class="note" style="margin:0 0 12px">' + (signup
+      ? 'اعمل حسابك الأول، وبعدها هتدخل كود المحل أو تنشئ محل جديد.'
+      : 'دخول بحسابك عشان تشوف مخزون ومبيعات المحل من الجهاز ده.') + '</p>';
+    if(signup) out += '<label class="field"><span>اسمك</span><input type="text" id="sx-name" value="' + esc(S.name || '') + '" placeholder="اسمك أو اسم المندوب"></label>';
+    out += '<label class="field"><span>الإيميل</span><input type="text" class="num" inputmode="email" id="sx-email" placeholder="name@example.com"></label>';
+    out += '<label class="field"><span>الباسورد</span><input type="password" id="sx-pass" placeholder="٦ حروف على الأقل"></label>';
+    if(S.err) out += '<p class="err">' + esc(S.err) + '</p>';
+    out += '<div class="actions"><button class="primary" data-sync="' + (signup ? 'signup' : 'login') + '"' + (S.busy ? ' disabled' : '') + '>' +
+      (signup ? 'إنشاء الحساب' : 'دخول') + '</button></div>';
+    out += '<div class="actions">' + (signup
+      ? '<button class="ghost" data-sync="tologin">عندي حساب، دخول</button>'
+      : '<button class="ghost" data-sync="tosignup">معنديش حساب، أعمل واحد</button>' +
+        '<button class="ghost" data-sync="reset">نسيت الباسورد</button>') + '</div>';
+    return out + '</div>';
+  }
+  function joinScreen(){
+    var out = '<div class="panel"><div class="head"><b>المحل</b></div>';
+    out += '<p class="note" style="margin:0 0 12px">لو انت صاحب المحل: أنشئ محل جديد، وهيطلع لك كود تبعته للمناديب. لو انت مندوب: اكتب الكود اللي صاحب المحل بعته لك.</p>';
+    out += '<label class="field"><span>اسم المحل (لو بتنشئ محل جديد)</span><input type="text" id="sx-shop" value="' + esc(db.shop && db.shop.name ? db.shop.name : '') + '" placeholder="اسم المحل"></label>';
+    out += '<div class="actions"><button class="primary" data-sync="createshop"' + (S.busy ? ' disabled' : '') + '>أنشئ محل جديد</button></div>';
+    out += '<div class="sh-sep" style="margin:16px 0"></div>';
+    out += '<label class="field"><span>كود المحل (للمندوب)</span><input type="text" class="num" id="sx-code" placeholder="ABC123" style="text-transform:uppercase;letter-spacing:2px"></label>';
+    out += '<div class="actions"><button class="secondary" data-sync="joincode"' + (S.busy ? ' disabled' : '') + '>دخول بالكود</button></div>';
+    if(S.err) out += '<p class="err">' + esc(S.err) + '</p>';
+    out += '<div class="actions"><button class="ghost" data-sync="logout">خروج من الحساب</button></div>';
+    return out + '</div>';
+  }
+
+  S.gate = function(){
+    if(!S.on) return null;
+    var nav = document.getElementById('nav');
+    var need = (!S.ready || !S.user || !S.shopId);
+    if(nav) nav.style.display = need ? 'none' : '';
+    if(!S.ready) return loadingScreen();
+    if(!S.user) return loginScreen();
+    if(!S.shopId) return joinScreen();
+    return null;
+  };
+
+  S.banner = function(){
+    if(!S.on || !S.user || !S.shopId) return '';
+    if(S.err) return '<div class="banner bad">مشكلة في التزامن: ' + esc(S.err) + '</div>';
+    if(!S.online) return '<div class="banner bad">مفيش نت. كل اللي بتسجله بيتحفظ على الجهاز وهيتزامن أول ما النت يرجع.</div>';
+    var t = S.lastSync ? timeLabel(new Date(S.lastSync).toISOString()) : '';
+    return '<div class="banner ok">متزامن مع المحل' + (t ? ' · آخر تحديث ' + t : '') + '</div>';
+  };
+
+  S.summaryHTML = function(){
+    if(!S.on || !S.shopId) return '';
+    var out = '<h2>التزامن والمناديب</h2><div class="panel">';
+    out += '<p class="btstate">كود المحل: <b style="letter-spacing:3px;font-size:15px">' + esc(S.code || '—') + '</b></p>';
+    out += '<p class="note">ابعت الكود ده لكل مندوب. بيعمل «حساب جديد» وبعدها «دخول بالكود». كل مندوب بحساب لوحده عشان تعرف مين باع ايه.</p>';
+    if(S.members && S.members.length){
+      out += '<div style="margin-top:10px">';
+      var iAmOwner = S.member && S.member.role === 'owner';
+      S.members.forEach(function(m){
+        out += '<div class="line"><span class="m"><span class="t">' + esc(m.name || m.email) + '</span>' +
+          '<span class="d">' + esc(m.email || '') + ' · ' + (m.role === 'owner' ? 'صاحب المحل' : 'مندوب') + '</span></span>' +
+          (iAmOwner && m.role !== 'owner' ? '<button class="mini danger" data-sync="removemember" data-uid="' + esc(m.uid) + '">إزالة</button>' : '') +
+          '</div>';
+      });
+      out += '</div>';
+    }
+    out += '<div class="actions"><button class="ghost" data-sync="logout">خروج من الحساب</button></div>';
+    return out + '</div>';
+  };
+
+  /* ---------------- البيانات ---------------- */
+  function collArr(col){
+    return col === 'products' ? db.products : col === 'customers' ? db.customers :
+           col === 'sales' ? db.sales : col === 'payments' ? db.payments : db.moves;
+  }
+  function findRec(col, id){
+    var a = collArr(col);
+    for(var i = 0; i < a.length; i++) if(String(a[i].id) === String(id)) return a[i];
+    return null;
+  }
+  function putRec(col, rec){
+    var a = collArr(col);
+    for(var i = 0; i < a.length; i++) if(String(a[i].id) === String(rec.id)){ a[i] = rec; return; }
+    a.push(rec);
+  }
+  function dropRec(col, id){
+    var a = collArr(col);
+    for(var i = 0; i < a.length; i++) if(String(a[i].id) === String(id)){ a.splice(i, 1); return true; }
+    return false;
+  }
+  function mergeDoc(col, id, data){
+    var rec = {};
+    for(var k in data) if(Object.prototype.hasOwnProperty.call(data, k)) rec[k] = data[k];
+    rec.id = String(id);
+    if(col === 'products'){
+      rec.base = num(rec.base);
+      rec.baseAt = String(rec.baseAt || '');
+      rec.price = num(rec.price);
+      rec.updatedAt = num(rec.updatedAt);
+    }
+    var loc = findRec(col, id);
+    if(!loc){ putRec(col, rec); return true; }
+    if(num(rec.updatedAt) > num(loc.updatedAt)){ putRec(col, rec); return true; }
+    return false;
+  }
+
+  S.push = function(col, rec){
+    if(!S.on || !S.shopId || !rec || !rec.id) return;
+    var copy = JSON.parse(JSON.stringify(rec));
+    copy.updatedAt = num(copy.updatedAt) || nowMs();
+    if(!copy.actor && S.user) copy.actor = S.user.uid;
+    if(!copy.rep && (col === 'sales' || col === 'payments' || col === 'moves' || col === 'customers')){
+      copy.rep = (S.member && S.member.name) || '';
+    }
+    var loc = findRec(col, rec.id);
+    if(loc) loc.updatedAt = copy.updatedAt;
+    store.collection('shops').doc(S.shopId).collection(col).doc(String(rec.id)).set(copy).then(function(){
+      S.lastSync = nowMs(); S.ok = true; S.err = '';
+      if(S.online === false){ S.online = true; r(); }
+    }).catch(function(e){
+      S.err = arErr(e); S.ok = false; r();
+    });
+  };
+
+  function pushAll(){
+    if(pushedAll) return;
+    pushedAll = true;
+    ['products','customers','sales','payments','moves'].forEach(function(col){
+      collArr(col).forEach(function(rec){
+        var rem = remote[col] ? remote[col][String(rec.id)] : undefined;
+        if(rem === undefined || num(rec.updatedAt) > num(rem)) S.push(col, rec);
+      });
+    });
+  }
+
+  function watch(col){
+    var ref = store.collection('shops').doc(S.shopId).collection(col);
+    var un = ref.onSnapshot(function(snap){
+      var changed = false;
+      snap.docChanges().forEach(function(ch){
+        remote[col] = remote[col] || {};
+        if(ch.type === 'removed'){
+          if(dropRec(col, ch.doc.id)) changed = true;
+          delete remote[col][ch.doc.id];
+          return;
+        }
+        var data = ch.doc.data() || {};
+        remote[col][ch.doc.id] = num(data.updatedAt);
+        if(mergeDoc(col, ch.doc.id, data)) changed = true;
+      });
+      S.lastSync = nowMs(); S.ok = true; S.err = '';
+      if(changed){ saveDB(); r(); }
+      firsts++;
+      if(firsts >= 5) setTimeout(pushAll, 400);
+    }, function(e){
+      S.err = arErr(e); S.ok = false; r();
+    });
+    unsubs.push(un);
+  }
+
+  function watchMembers(){
+    var un = store.collection('shops').doc(S.shopId).collection('members').onSnapshot(function(snap){
+      S.members = snap.docs.map(function(d){
+        var x = d.data() || {};
+        return {uid:d.id, name:x.name || '', email:x.email || '', role:x.role || 'rep'};
+      });
+      r();
+    }, function(e){});
+    unsubs.push(un);
+  }
+
+  function unsubAll(){
+    unsubs.forEach(function(u){ try{ u(); }catch(e){} });
+    unsubs = []; firsts = 0; pushedAll = false; remote = {};
+  }
+
+  function startSync(){
+    unsubAll();
+    var shopRef = store.collection('shops').doc(S.shopId);
+    unsubs.push(shopRef.onSnapshot(function(d){
+      if(!d.exists) return;
+      var x = d.data() || {};
+      if(x.code) S.code = x.code;
+      if(x.name && (!db.shop || !db.shop.name)){ db.shop.name = x.name; saveDB(); }
+      r();
+    }, function(e){}));
+    ['products','customers','sales','payments','moves'].forEach(watch);
+    watchMembers();
+    if(S.member && S.member.role === 'owner' && db.shop && db.shop.name){
+      shopRef.set({name:db.shop.name, phone:db.shop.phone || '', ownerUid:S.user.uid, code:S.code, updatedAt:nowMs()}, {merge:true}).catch(function(){});
+    }
+  }
+
+  S.removeMember = function(uid){
+    if(!S.shopId || !S.user || !uid) return;
+    var shopRef = store.collection('shops').doc(S.shopId);
+    shopRef.get().then(function(d){
+      var blocked = ((d.data() || {}).blocked) || [];
+      if(blocked.indexOf(uid) < 0) blocked.push(uid);
+      return shopRef.set({blocked:blocked, updatedAt:nowMs()}, {merge:true})
+        .then(function(){ return shopRef.collection('members').doc(uid).delete(); });
+    }).then(function(){ S.err = ''; r(); })
+      .catch(function(e){ S.err = arErr(e); r(); });
+  };
+
+  S.saveShop = function(shop){
+    if(!S.on || !S.shopId || !shop) return;
+    store.collection('shops').doc(S.shopId).set({name:shop.name || '', phone:shop.phone || '', updatedAt:nowMs()}, {merge:true}).catch(function(){});
+  };
+
+  /* ---------------- الدخول والانضمام ---------------- */
+  function randCode(){
+    var abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '';
+    for(var i = 0; i < 6; i++) s += abc.charAt(Math.floor(Math.random() * abc.length));
+    return s;
+  }
+  function myName(){
+    return (S.name || '').trim() || (S.user && S.user.email ? S.user.email.split('@')[0] : 'مستخدم');
+  }
+  function createShop(name){
+    if(!S.user) return;
+    S.busy = true; S.err = ''; r();
+    var code = randCode();
+    var shopRef = store.collection('shops').doc();
+    var shopId = shopRef.id;
+    shopRef.set({name:name || 'محل', ownerUid:S.user.uid, code:code, createdAt:isoNow(), updatedAt:nowMs()})
+      .then(function(){ return store.collection('codes').doc(code).set({shopId:shopId, at:nowMs()}); })
+      .then(function(){
+        return shopRef.collection('members').doc(S.user.uid).set({uid:S.user.uid, email:S.user.email || '', name:myName(),
+          role:'owner', shopId:shopId, code:code, at:nowMs(), updatedAt:nowMs()});
+      })
+      .then(function(){
+        S.member = {name:myName(), role:'owner', email:S.user.email || ''};
+        S.shopId = shopId; S.code = code; S.busy = false;
+        saveShopId(shopId);
+        if(name && (!db.shop || !db.shop.name)){ db.shop.name = name; saveDB(); }
+        startSync(); r();
+      })
+      .catch(function(e){ S.busy = false; S.err = arErr(e); r(); });
+  }
+  function joinByCode(code){
+    if(!S.user) return;
+    code = String(code || '').trim().toUpperCase();
+    if(code.length < 4){ S.err = 'اكتب كود المحل.'; r(); return; }
+    S.busy = true; S.err = ''; r();
+    store.collection('codes').doc(code).get().then(function(d){
+      if(!d.exists) throw new Error('bad-code');
+      var shopId = (d.data() || {}).shopId;
+      if(!shopId) throw new Error('bad-code');
+      return store.collection('shops').doc(shopId).collection('members').doc(S.user.uid)
+        .set({uid:S.user.uid, email:S.user.email || '', name:myName(), role:'rep', shopId:shopId, code:code, at:nowMs(), updatedAt:nowMs()})
+        .then(function(){
+          S.member = {name:myName(), role:'rep', email:S.user.email || ''};
+          S.shopId = shopId; S.code = code; S.busy = false;
+          saveShopId(shopId);
+          startSync(); r();
+        });
+    }).catch(function(e){
+      S.busy = false;
+      S.err = (e && e.message === 'bad-code') ? 'الكود ده مش موجود. اتأكد منه مع صاحب المحل.' : arErr(e);
+      r();
+    });
+  }
+
+  function loadMembership(){
+    var uid = S.user.uid;
+    var known = savedShopId();
+    function finish(doc){
+      if(!doc || !doc.exists){ S.member = null; S.shopId = ''; S.view = 'join'; r(); return; }
+      S.member = doc.data() || {};
+      S.shopId = S.member.shopId || doc.ref.parent.parent.id;
+      S.code = S.member.code || '';
+      saveShopId(S.shopId);
+      startSync(); r();
+    }
+    if(known){
+      store.collection('shops').doc(known).collection('members').doc(uid).get()
+        .then(finish)
+        .catch(function(){
+          store.collectionGroup('members').where('uid', '==', uid).limit(1).get().then(function(qs){
+            finish(qs.empty ? null : qs.docs[0]);
+          }).catch(function(e){ S.err = arErr(e); S.view = 'join'; r(); });
+        });
+      return;
+    }
+    store.collectionGroup('members').where('uid', '==', uid).limit(1).get().then(function(qs){
+      finish(qs.empty ? null : qs.docs[0]);
+    }).catch(function(e){ S.err = arErr(e); S.view = 'join'; r(); });
+  }
+
+  auth.onAuthStateChanged(function(u){
+    S.user = u || null;
+    S.ready = true;
+    if(!u){
+      S.member = null; S.shopId = ''; S.members = []; unsubAll();
+      S.view = 'login'; S.err = ''; r(); return;
+    }
+    S.err = '';
+    loadMembership();
+  });
+
+  /* ---------------- الأحداث ---------------- */
+  document.addEventListener('click', function(ev){
+    var t = ev.target.closest ? ev.target.closest('[data-sync]') : null;
+    if(!t) return;
+    var a = t.getAttribute('data-sync');
+    if(a === 'tologin'){ S.view = 'login'; S.err = ''; r(); }
+    else if(a === 'tosignup'){ S.view = 'signup'; S.err = ''; r(); }
+    else if(a === 'login'){
+      var em = val('sx-email').trim(), pw = val('sx-pass');
+      if(!em || !pw){ S.err = 'اكتب الإيميل والباسورد.'; r(); return; }
+      S.busy = true; S.err = ''; r();
+      auth.signInWithEmailAndPassword(em, pw).catch(function(e){ S.busy = false; S.err = arErr(e); r(); });
+    }
+    else if(a === 'signup'){
+      var em2 = val('sx-email').trim(), pw2 = val('sx-pass');
+      S.name = val('sx-name').trim();
+      if(!S.name){ S.err = 'اكتب اسمك.'; r(); return; }
+      if(!em2 || !pw2){ S.err = 'اكتب الإيميل والباسورد.'; r(); return; }
+      S.busy = true; S.err = ''; r();
+      auth.createUserWithEmailAndPassword(em2, pw2).then(function(cred){
+        if(cred.user && cred.user.updateProfile) cred.user.updateProfile({displayName:S.name}).catch(function(){});
+        S.busy = false; S.view = 'join'; r();
+      }).catch(function(e){ S.busy = false; S.err = arErr(e); r(); });
+    }
+    else if(a === 'reset'){
+      var em3 = val('sx-email').trim();
+      if(!em3){ S.err = 'اكتب الإيميل الأول، وبعدها اضغط نسيت الباسورد.'; r(); return; }
+      auth.sendPasswordResetEmail(em3).then(function(){ S.err = ''; S.status = 'بعتنا لك إيميل فيه لينك تغيير الباسورد.'; r(); })
+        .catch(function(e){ S.err = arErr(e); r(); });
+    }
+    else if(a === 'createshop'){ createShop(val('sx-shop').trim()); }
+    else if(a === 'joincode'){ joinByCode(val('sx-code')); }
+    else if(a === 'removemember'){
+      var uid = t.getAttribute('data-uid');
+      if(!t.getAttribute('data-confirm')){
+        t.setAttribute('data-confirm', '1');
+        t.textContent = 'متأكد؟';
+        return;
+      }
+      S.removeMember(uid);
+    }
+    else if(a === 'logout'){
+      unsubAll();
+      try{ window.localStorage.removeItem('shop-sync-v1'); }catch(e){}
+      auth.signOut();
+    }
+  });
+
+  window.addEventListener('online', function(){ S.online = true; r(); });
+  window.addEventListener('offline', function(){ S.online = false; r(); });
+})();
