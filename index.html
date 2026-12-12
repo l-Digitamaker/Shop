@@ -724,7 +724,7 @@ function saleSheet(sale){
     '<table class="sh-lines"><thead><tr><th>الصنف</th><th class="n">كمية</th><th class="n">سعر</th><th class="n">إجمالي</th></tr></thead><tbody>';
   sale.lines.forEach(function(l){
     var u = l.unit === 'carton' ? 'كرتونة' : 'خرطوشة';
-    var nm = esc(l.name) + (l.unit === 'carton' ? ' <span class="d">(' + qty(l.per || 50) + ' خرطوشة)</span>' : '');
+    var nm = esc(l.name);
     out += '<tr><td>' + nm + '</td><td class="n">' + qty(l.qty) + ' ' + u + '</td><td class="n">' + money(l.price) + '</td><td class="n">' + money(l.price * l.qty) + '</td></tr>';
   });
   out += '</tbody></table><div class="sh-sep"></div>' +
