@@ -301,7 +301,7 @@
 
   S.changeShop = function(){
     if(!S.user) return;
-    forget(S.user.uid);
+    /* المحل بيفضل محفوظ للحساب ده، عشان يقدر يرجع له من غير كود */
     unsubAll();
     S.shopId = ''; S.member = null; S.code = ''; S.view = 'join'; S.err = ''; r();
   };
@@ -403,7 +403,14 @@
           forget(uid);
           S.member = null; S.shopId = ''; S.view = 'join'; S.err = ''; r();
         })
-        .catch(function(){
+        .catch(function(e){
+          var c = (e && e.code) || '';
+          if(c.indexOf('permission-denied') >= 0){
+            /* مش عضو خلاص: ننسى المحفوظ ونرجعه لشاشة المحل */
+            forget(uid);
+            S.member = null; S.shopId = ''; S.view = 'join'; S.err = ''; r();
+            return;
+          }
           /* مفيش نت أو لسه بنتأكد: ندخل بالمحل المحفوظ، والتزامن هيرجع لوحده */
           enterShop(mem.shopId, null, mem);
         });
@@ -413,7 +420,12 @@
       if(qs.empty){ S.member = null; S.shopId = ''; S.view = 'join'; r(); return; }
       var d = qs.docs[0];
       enterShop(d.ref.parent.parent.id, d.data() || {}, null);
-    }).catch(function(e){ S.err = arErr(e); S.view = 'join'; r(); });
+    }).catch(function(e){
+      /* أول مرة على الجهاز: مفيش محل محفوظ، فشاشة المحل عادي من غير رسالة خطأ */
+      var c = (e && e.code) || '';
+      S.err = c.indexOf('permission-denied') >= 0 ? '' : arErr(e);
+      S.view = 'join'; r();
+    });
   }
 
   auth.onAuthStateChanged(function(u){
@@ -475,7 +487,7 @@
     }
     else if(a === 'logout'){
       unsubAll();
-      if(S.user) forget(S.user.uid);
+      /* الخروج مش بيمسح محل الحساب: الرجوع دخول بإيميل وباسورد يدخل على طول */
       try{ window.localStorage.removeItem('shop-sync-v1'); }catch(e){}
       auth.signOut();
     }
