@@ -1601,7 +1601,7 @@ document.addEventListener('click', function(ev){
   else if(act === 'open-statement'){ ui.lastScreen = ui.screen; ui.statementId = id; ui.screen = 'statement'; render(); }
   else if(act === 'back-from-sheet'){ ui.screen = ui.lastScreen || 'store'; ui.invoiceId = null; ui.statementId = null; render(); }
   else if(act === 'print'){ setPageSize(ui.printSize); try{ window.print(); }catch(e){} }
-  else if(act === 'set-size'){ var sz = el.getAttribute('data-size'); ui.printSize = sz === 'a4' ? 'a4' : (sz === '58' ? '58' : '80'); setPageSize(ui.printSize); render(); }
+  else if(act === 'set-size'){ var sz = el.getAttribute('data-size'); ui.printSize = sz === 'a4' ? 'a4' : (sz === '58' ? '58' : '80'); render(); setPageSize(ui.printSize); }
   else if(act === 'store-filter'){ ui.storeFilter = el.getAttribute('data-val') || 'all'; render(); }
   else if(act === 'rep-mode'){ ui.repMode = el.getAttribute('data-val') === 'month' ? 'month' : 'day'; render(); }
   else if(act === 'rep-today'){ ui.repDate = todayKey(); ui.repMode = 'day'; render(); }
