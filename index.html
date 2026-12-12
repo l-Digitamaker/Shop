@@ -414,11 +414,28 @@ function renderBanner(){
   }
 }
 
+var _lastScreen = null, _lastPanel = '';
+/* مفتاح الفتح/القفل للوحات: لو اتغير نرجّع لأول الصفحة، ولو زي ما هو نفضل مكاننا */
+function panelKey(){
+  return [ui.editing || '', ui.deleting || '', ui.supply ? 'sup' : '', ui.openCustomer || '',
+          ui.paying || '', ui.creatingCustomer ? 'nc' : '', ui.pickingCustomer ? 'pick' : '',
+          ui.invoiceId || '', ui.statementId || '', ui.done ? 'done' : '',
+          ui.restoring ? 'res' : '', ui.showBackup ? 'bk' : ''].join('|');
+}
 function render(){
   if(window.SYNC && window.SYNC.gate){
     var g = window.SYNC.gate();
-    if(g !== null){ app.innerHTML = g; window.scrollTo(0,0); return; }
+    if(g !== null){ app.innerHTML = g; window.scrollTo(0,0); _lastScreen = ui.screen; _lastPanel = ''; return; }
   }
+  var pk = panelKey();
+  var targetY = 0;
+  if(_lastScreen === ui.screen){
+    if(_lastPanel === '' && pk === '') targetY = window.scrollY;            /* نفس الشاشة: نفضل مكاننا */
+    else if(_lastPanel === '' && pk !== ''){ ui.returnY = window.scrollY; targetY = 0; }  /* فتحنا لوحة: نطلع لفوق */
+    else if(_lastPanel !== '' && pk === ''){ targetY = (ui.returnY === undefined ? 0 : ui.returnY); } /* قفلناها: نرجع لمكاننا */
+    else targetY = window.scrollY;
+  }
+  _lastScreen = ui.screen; _lastPanel = pk;
   document.getElementById('fact').textContent = qty(db.products.length) + ' ' + countWord(db.products.length,'صنف','صنفين','أصناف') + ' · ' +
     qty(db.customers.length) + ' ' + countWord(db.customers.length,'عميل','عميلين','عملاء');
   Array.prototype.forEach.call(nav.querySelectorAll('button'), function(b){
@@ -432,7 +449,12 @@ function render(){
   else if(ui.screen === 'invoice') app.innerHTML = viewInvoice();
   else if(ui.screen === 'statement') app.innerHTML = viewStatement();
   else app.innerHTML = viewSummary();
-  window.scrollTo(0,0);
+  window.scrollTo(0, Math.max(0, targetY));
+  if(ui.focusProduct){
+    var fp = app.querySelector('[data-act="edit-product"][data-id="' + ui.focusProduct + '"]');
+    if(fp){ var row = fp.closest('.prow') || fp; row.scrollIntoView({block:'center'}); }
+    ui.focusProduct = null;
+  }
   paintPreview();
 }
 
@@ -1467,15 +1489,16 @@ document.addEventListener('click', function(ev){
     var priceIn = Math.max(0, pr||0);
     var qtyIn = Math.round(Math.max(0, st||0));
     if(ui.editing === 'new'){
-      var np = {id:uid('p'), name:nm, price:priceIn, stock:qtyIn, base:qtyIn, baseAt:new Date().toISOString(), updatedAt:Date.now(),
+      var npId = uid('p');
+      var np = {id:npId, name:nm, price:priceIn, stock:qtyIn, base:qtyIn, baseAt:new Date().toISOString(), updatedAt:Date.now(),
                 per:(perIn > 0 ? perIn : 50), cartonPrice:(carIn > 0 ? Math.round(carIn*100)/100 : 0),
                 wsPrice:(wsIn > 0 ? Math.round(wsIn*100)/100 : 0)};
-      db.products.push(np); syncRec('products', np);
+      db.products.push(np); syncRec('products', np); ui.focusProduct = np.id;
     } else {
       var cur = db.products.filter(function(p){ return p.id === ui.editing; })[0];
       if(cur){
         var diff = qtyIn - stockOf(cur);
-        cur.name = nm; cur.price = priceIn; cur.updatedAt = Date.now();
+        cur.name = nm; cur.price = priceIn; cur.updatedAt = Date.now(); ui.focusProduct = cur.id;
         cur.per = (perIn > 0 ? perIn : 50);
         cur.cartonPrice = (carIn > 0 ? Math.round(carIn*100)/100 : 0);
         cur.wsPrice = (wsIn > 0 ? Math.round(wsIn*100)/100 : 0);
