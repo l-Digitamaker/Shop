@@ -1046,7 +1046,7 @@ var PRINTER_SERVICES = [
   'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
   '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
 ];
-var bt = {panel:false, device:null, char:null, name:'', deviceId:'', status:'', ok:false, busy:false, width:576, raster:null, chunks:0};
+var bt = {panel:false, device:null, char:null, name:'', deviceId:'', status:'', ok:false, busy:false, width:576, raster:null, chunks:0, lang:'escpos'};
 
 function btLoad(){
   try{
@@ -1056,10 +1056,11 @@ function btLoad(){
     if(num(o.width) === 384) bt.width = 384;
     if(o.name) bt.name = String(o.name);
     if(o.deviceId) bt.deviceId = String(o.deviceId);
+    if(o.lang === 'tspl') bt.lang = 'tspl';
   }catch(e){}
 }
 function btSave(){
-  try{ window.localStorage.setItem(BT_KEY, JSON.stringify({width:bt.width, name:bt.name, deviceId:bt.deviceId})); }catch(e){}
+  try{ window.localStorage.setItem(BT_KEY, JSON.stringify({width:bt.width, name:bt.name, deviceId:bt.deviceId, lang:bt.lang})); }catch(e){}
 }
 function btSupported(){ return !!(navigator.bluetooth && navigator.bluetooth.requestDevice); }
 function btConnected(){ return !!(bt.char && bt.device && bt.device.gatt && bt.device.gatt.connected); }
@@ -1167,6 +1168,23 @@ function escposFromRaster(r){
   return out;
 }
 
+/* TSPL: أمر BITMAP + PRINT — بيستخدمه Xprinter/Label وأمثالها من طابعات الاستيكر */
+function tsplFromRaster(r){
+  var mmW = bt.width === 384 ? 58 : 80;
+  var mmH = Math.max(1, Math.ceil(r.h / 8) + 4);
+  var head = 'SIZE ' + mmW + ' mm,' + mmH + ' mm\r\nGAP 0,0\r\nDIRECTION 1\r\nREFERENCE 0,0\r\nCLS\r\n';
+  var bmp = 'BITMAP 0,0,' + r.wb + ',' + r.h + ',0,';
+  var tail = '\r\nPRINT 1,1\r\n';
+  var enc = new TextEncoder();
+  var a = enc.encode(head), b = enc.encode(bmp), c = enc.encode(tail);
+  var out = new Uint8Array(a.length + b.length + r.data.length + c.length);
+  var p = 0;
+  out.set(a, p); p += a.length;
+  out.set(b, p); p += b.length;
+  out.set(r.data, p); p += r.data.length;
+  out.set(c, p);
+  return out;
+}
 function canvasToRaster(canvas){
   var ctx = canvas.getContext('2d');
   var w = canvas.width, h = canvas.height;
@@ -1410,6 +1428,10 @@ function btPanel(){
   out += '<div class="tools" style="margin-top:10px"><div class="chips">' +
     chip('bt-width', '576', 'رول 80مم', bt.width === 576) +
     chip('bt-width', '384', 'رول 58مم', bt.width === 384) + '</div></div>';
+  out += '<div class="tools"><div class="chips">' +
+    chip('bt-lang', 'escpos', 'ESC/POS (فاتورة)', bt.lang !== 'tspl') +
+    chip('bt-lang', 'tspl', 'TSPL (استيكر)', bt.lang === 'tspl') + '</div></div>';
+  out += '<p class="note">لو طلعت ورقة فاضية أو رموز غريبة، بدّل النوع ده وجرّب «اطبع سطر تجربة».</p>';
   if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
   out += '<div id="bt-prev"></div>';
   out += '<p class="note">الطباعة بتبعت صورة الفاتورة للطابعة، فالأسعار والأسماء العربية بتطلع زي اللي على الشاشة.</p>';
@@ -1427,7 +1449,7 @@ async function btPrintDoc(kind){
   try{
     var raster = canvasToRaster(canvas);
     bt.raster = raster;
-    var payload = escposFromRaster(raster);
+    var payload = bt.lang === 'tspl' ? tsplFromRaster(raster) : escposFromRaster(raster);
     if(!btConnected()){
       var okc = await btConnect();
       if(!okc){ bt.busy = false; render(); return; }
@@ -1467,6 +1489,7 @@ document.addEventListener('click', function(ev){
   else if(act === 'bt-print'){ btPrintDoc('doc'); }
   else if(act === 'bt-test'){ btPrintDoc('test'); }
   else if(act === 'bt-width'){ bt.width = el.getAttribute('data-val') === '384' ? 384 : 576; bt.raster = null; btSave(); render(); }
+  else if(act === 'bt-lang'){ bt.lang = el.getAttribute('data-val') === 'tspl' ? 'tspl' : 'escpos'; btSave(); render(); }
   else if(act === 'save-sale-paid'){
     var v = Math.max(0, parseNum(document.getElementById('sale-paid').value) || 0);
     var s0 = db.sales.filter(function(x){ return x.id === id; })[0];
@@ -1705,6 +1728,31 @@ document.addEventListener('input', function(ev){
   else if(act === 'sale-query'){ ui.saleQuery = el.value; var p3 = el.selectionStart; app.innerHTML = viewSale(); var a3 = app.querySelector('[data-act="sale-query"]'); if(a3){ a3.focus(); a3.setSelectionRange(p3,p3); } }
 });
 
+function commitCartQty(pr, raw){
+  if(!pr) return;
+  var u = unitOfProduct(pr);
+  var maxQ = u === 'carton' ? (stockOf(pr) / cartonOf(pr)) : stockOf(pr);
+  var v = parseNum(raw);
+  if(v === null || v < 0) v = 0;
+  v = Math.round(v * 100) / 100;
+  if(v > maxQ) v = Math.round(maxQ * 100) / 100;
+  if(u === 'single') v = Math.round(v);
+  ui.cart[pr.id] = v;
+}
+/* قبل أي ضغطة: نثبّت الكمية المكتوبة في الخانة، عشان الضغطة متتوهش لو الصفحة اتحدثت */
+document.addEventListener('mousedown', function(ev){
+  var ae = document.activeElement;
+  if(ae && ae.getAttribute && ae.getAttribute('data-act') === 'cart-qty'){
+    commitCartQty(db.products.filter(function(x){ return x.id === ae.getAttribute('data-id'); })[0], ae.value);
+  }
+});
+document.addEventListener('touchstart', function(ev){
+  var ae = document.activeElement;
+  if(ae && ae.getAttribute && ae.getAttribute('data-act') === 'cart-qty'){
+    commitCartQty(db.products.filter(function(x){ return x.id === ae.getAttribute('data-id'); })[0], ae.value);
+  }
+}, {passive:true});
+
 document.addEventListener('change', function(ev){
   var cel = ev.target;
   var cact = cel && cel.getAttribute && cel.getAttribute('data-act');
@@ -1712,15 +1760,9 @@ document.addEventListener('change', function(ev){
     var pid = cel.getAttribute('data-id');
     var pr = db.products.filter(function(x){ return x.id === pid; })[0];
     if(!pr) return;
-    var u = unitOfProduct(pr);
-    var maxQ = u === 'carton' ? (stockOf(pr) / cartonOf(pr)) : stockOf(pr);
-    var v = parseNum(cel.value);
-    if(v === null || v < 0) v = 0;
-    v = Math.round(v * 100) / 100;
-    if(v > maxQ) v = Math.round(maxQ * 100) / 100;
-    if(u === 'single') v = Math.round(v);
-    ui.cart[pid] = v;
-    render();
+    commitCartQty(pr, cel.value);
+    /* مش بنرسم فورًا: الرسم وقت اللمس بيشيل الزرار من تحت الصباع والضغطة بتضيع */
+    setTimeout(function(){ if(ui.screen === 'sale') render(); }, 30);
     return;
   }
   if(ev.target && ev.target.id === 'restore-file'){
