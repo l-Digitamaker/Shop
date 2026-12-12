@@ -450,6 +450,12 @@ function render(){
   else if(ui.screen === 'statement') app.innerHTML = viewStatement();
   else app.innerHTML = viewSummary();
   window.scrollTo(0, Math.max(0, targetY));
+  /* المتصفح بيعمل "تثبيت" للتمرير بعد تغيير المحتوى، فبنعيد التثبيت بعد الرسم */
+  (function(fixedY){
+    requestAnimationFrame(function(){
+      if(Math.abs(window.scrollY - fixedY) > 2 && !ui.focusProduct) window.scrollTo(0, fixedY);
+    });
+  })(Math.max(0, targetY));
   if(ui.focusProduct){
     var fp = app.querySelector('[data-act="edit-product"][data-id="' + ui.focusProduct + '"]');
     if(fp){ var row = fp.closest('.prow') || fp; row.scrollIntoView({block:'center'}); }
