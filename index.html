@@ -404,18 +404,27 @@ var app = document.getElementById('app');
 var nav = document.getElementById('nav');
 var banner = document.getElementById('banner');
 
-function sheetHeightMm(){
-  var sh = document.querySelector('.sheet');
-  if(!sh) return 180;
-  var mm = sh.getBoundingClientRect().height * 25.4 / 96;
-  return Math.min(1000, Math.max(40, Math.round(mm + 5)));
+/* مقاس الورق الحقيقي: رول 58 مم بيطبع على 48 مم بس، ورول 80 مم على 72 مم —
+   فالهامش لازم يسيب المساحة اللي الطابعة مش بتطبعها، وإلا اليمين والشمال بيتقصوا. */
+function printGeom(size){
+  if(size === '58') return {w:58, mx:5, my:2, sheet:48};
+  if(size === '80') return {w:80, mx:4, my:2, sheet:72};
+  return null;
 }
 function setPageSize(size){
   var st = document.getElementById('pagesize');
   if(!st){ st = document.createElement('style'); st.id = 'pagesize'; document.head.appendChild(st); }
   if(size === 'a4'){ st.textContent = '@page{size:A4;margin:12mm}'; return; }
-  var w = size === '58' ? 58 : 80;
-  st.textContent = '@page{size:' + w + 'mm ' + sheetHeightMm() + 'mm;margin:1mm 0.5mm}';
+  var g = printGeom(size);
+  var sh = document.querySelector('.sheet');
+  var mm = 180;
+  if(sh){
+    mm = sh.getBoundingClientRect().height * 25.4 / 96;
+    var onScreen = size === '58' ? 52 : 72;
+    mm = mm * onScreen / g.sheet;
+  }
+  var h = Math.min(1000, Math.max(40, Math.round(mm + 2 * g.my + 4)));
+  st.textContent = '@page{size:' + g.w + 'mm ' + h + 'mm;margin:' + g.my + 'mm ' + g.mx + 'mm}';
 }
 function renderBanner(){
   var extra = (window.SYNC && window.SYNC.banner) ? window.SYNC.banner() : '';
