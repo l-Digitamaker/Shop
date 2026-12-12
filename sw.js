@@ -1,4 +1,4 @@
-const C = 'shop-shell-v19';
+const C = 'shop-shell-v20';
 const ASSETS = ['./', './index.html', './manifest.json', './fb.js', './fb-config.js', './sync.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
