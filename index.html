@@ -1483,26 +1483,35 @@ document.addEventListener('click', function(ev){
     var cust = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0];
     var chosen = db.products.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
     if(!cust || !chosen.length) return;
-    var saleLines = chosen.map(function(p){ return {productId:p.id, name:p.name, qty:ui.cart[p.id], price:p.price}; });
-    var sum = saleLines.reduce(function(a,l){ return a + l.price*l.qty; },0);
-    var before = balance(cust.id);
-    var lim = limitOf(cust);
-    var afterBal = Math.round((before + sum)*100)/100;
-    if(!amOwner() && lim > 0 && afterBal > lim){
-      alertBox('حد الأجل بتاع ' + cust.name + ' ' + money(lim) + ' ج.م، وعليه دلوقتي ' + money(Math.max(0,before)) +
-        '. الفاتورة دي هتخليه ' + money(afterBal) + '. مش هينفع نسجلها — كلم صاحب المحل لو محتاج يزوّد الحد.');
-      return;
-    }
-    var sale = {id:uid('s'), no:nextInvoiceNo(), customerId:cust.id, at:new Date().toISOString(), total:Math.round(sum*100)/100, paid:0,
-                rep:repName(), updatedAt:Date.now(), lines:saleLines};
-    db.sales.push(sale);
-    chosen.forEach(function(p){
-      var mv = addMove(p.id, -ui.cart[p.id], 'sale', '', sale.id);
-      if(mv) syncRec('moves', mv);
-    });
-    syncRec('sales', sale);
-    ui.cart = {}; ui.done = {total:Math.round(sum*100)/100, name:cust.name, balance:before + Math.round(sum*100)/100, saleId:sale.id, no:sale.no};
-    saveDB(); render();
+    var commitSale = function(){
+      var saleLines = chosen.map(function(p){ return {productId:p.id, name:p.name, qty:ui.cart[p.id], price:p.price}; });
+      var sum = saleLines.reduce(function(a,l){ return a + l.price*l.qty; },0);
+      var before = balance(cust.id);
+      var lim = limitOf(cust);
+      var afterBal = Math.round((before + sum)*100)/100;
+      if(!amOwner() && lim > 0 && afterBal > lim){
+        alertBox('حد الأجل بتاع ' + cust.name + ' ' + money(lim) + '، وعليه دلوقتي ' + money(Math.max(0,before)) +
+          '. الفاتورة دي هتخليه ' + money(afterBal) + '. مش هينفع نسجلها — كلم صاحب المحل لو محتاج يزوّد الحد.');
+        return;
+      }
+      var sale = {id:uid('s'), no:nextInvoiceNo(), customerId:cust.id, at:new Date().toISOString(), total:Math.round(sum*100)/100, paid:0,
+                  rep:repName(), updatedAt:Date.now(), lines:saleLines};
+      db.sales.push(sale);
+      chosen.forEach(function(p){
+        var mv = addMove(p.id, -ui.cart[p.id], 'sale', '', sale.id);
+        if(mv) syncRec('moves', mv);
+      });
+      syncRec('sales', sale);
+      ui.cart = {}; ui.done = {total:Math.round(sum*100)/100, name:cust.name, balance:before + Math.round(sum*100)/100, saleId:sale.id, no:sale.no};
+      saveDB(); render();
+    };
+    /* المندوب: نجيب حد الأجل من السيرفر الأول عشان لو صاحب المحل عدّله لسه */
+    if(!amOwner() && limitOf(cust) > 0 && window.SYNC && window.SYNC.freshCustomer){
+      window.SYNC.freshCustomer(cust.id).then(function(sc){
+        if(sc){ var nl = num(sc.debtLimit); if((nl || 0) !== (num(cust.debtLimit) || 0)){ cust.debtLimit = nl || 0; saveDB(); } }
+        commitSale();
+      }).catch(function(){ commitSale(); });
+    } else commitSale();
   }
   else if(act === 'sale-again'){ ui.done = null; render(); }
   else if(act === 'go-accounts'){ ui.done = null; ui.screen = 'accounts'; render(); }
