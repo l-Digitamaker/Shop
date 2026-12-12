@@ -31,17 +31,18 @@ h1{font-size:26px;line-height:1.25;margin:20px 0 4px;font-weight:600;letter-spac
 h2{font-size:20px;margin:26px 0 10px;font-weight:600}
 h3{font-size:15px;margin:0 0 8px;font-weight:600}
 p{margin:0 0 10px}
-nav{position:sticky;top:0;z-index:20;background:var(--page);border-bottom:1px solid var(--hair);margin:0 -16px 4px;padding:0 8px;
-  display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
-nav button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:12px 2px;font:inherit;font-size:11.5px;
-  color:var(--ink2);cursor:pointer;min-height:46px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+nav{position:sticky;top:0;z-index:20;background:var(--page);border-bottom:1px solid var(--hair);margin:0 -16px 4px;padding:0 4px;
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
+nav button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:9px 1px;font:inherit;font-size:10.5px;
+  color:var(--ink2);cursor:pointer;min-height:46px;white-space:nowrap;-webkit-tap-highlight-color:transparent;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2}
 nav button[aria-current="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--teal)}
-@media(min-width:480px){nav button{font-size:13px}}
-.debtsbar{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:10px 0 0;padding:11px 14px;
-  border:1px solid var(--hair);border-radius:8px;background:#fff;font:inherit;cursor:pointer;text-align:start;-webkit-tap-highlight-color:transparent}
-.debtsbar .t{font-weight:600;font-size:14px}
-.debtsbar .v{font-weight:600;font-variant-numeric:tabular-nums;font-size:14px;color:var(--red)}
-.debtsbar .v.zero{color:var(--ink2);font-weight:400;font-size:13px}
+nav button .nt{white-space:nowrap}
+nav button .nb{font-size:9.5px;line-height:1.05;font-weight:600;color:var(--red);font-variant-numeric:tabular-nums;white-space:nowrap}
+nav button .nb:empty{display:none}
+@media(max-width:380px){nav button{font-size:10px}nav button .nb{font-size:9px}}
+@media(max-width:340px){nav button{font-size:9.5px;padding:8px 0}nav button .nb{font-size:8.5px}}
+@media(min-width:480px){nav button{font-size:12.5px}nav button .nb{font-size:11px}}
 .banner{margin:12px 0;padding:10px 12px;border-radius:6px;font-size:12.5px;line-height:1.6}
 .banner.ok{background:rgba(115,168,154,.12);color:#3d6b60}
 .banner.bad{background:var(--redwash);border:1px solid var(--red);color:var(--ink)}
@@ -198,9 +199,9 @@ canvas.receiptprev{width:100%;max-width:300px;border:1px solid var(--hair);borde
     <button data-screen="sale">بيع</button>
     <button data-screen="accounts">الحسابات</button>
     <button data-screen="reports">تقارير</button>
+    <button data-screen="debts" class="debt-tab"><span class="nt">مديونيات</span><span class="nb" id="navdebts"></span></button>
     <button data-screen="summary">الملخص</button>
   </nav>
-  <button class="debtsbar" id="debtsbar" data-act="open-debts" aria-label="المديونيات"></button>
   <div id="banner"></div>
   <div id="app"></div>
   <footer>البيع لمن هم فوق 18 سنة. البيانات بتتخزن على الجهاز اللي فاتح الملف ده.</footer>
@@ -471,7 +472,7 @@ function render(){
     else targetY = window.scrollY;
   }
   _lastScreen = ui.screen; _lastPanel = pk;
-  renderDebtsBar();
+  renderDebtsTab();
   document.getElementById('fact').textContent = qty(db.products.length) + ' ' + countWord(db.products.length,'صنف','صنفين','أصناف') + ' · ' +
     qty(db.customers.length) + ' ' + countWord(db.customers.length,'عميل','عميلين','عملاء');
   Array.prototype.forEach.call(nav.querySelectorAll('button'), function(b){
@@ -652,13 +653,13 @@ function debtTotal(){
   });
   return {total:Math.round(t*100)/100, count:n};
 }
-function renderDebtsBar(){
-  var el = document.getElementById('debtsbar');
+function renderDebtsTab(){
+  var el = document.getElementById('navdebts');
   if(!el) return;
   var d = debtTotal();
-  el.innerHTML = '<span class="t">المديونيات</span>' +
-    '<span class="v' + (d.count ? '' : ' zero') + '">' +
-    (d.count ? money(d.total) + ' · ' + custCount(d.count) : 'مفيش مديونيات') + '</span>';
+  /* التاب ضيّق (حوالي 52 بكسل)، فبنكتب المبلغ والعدد بالاختصار: 200 · 1 */
+  el.textContent = d.count ? (qty(Math.round(d.total)) + ' · ' + qty(d.count)) : '';
+  el.setAttribute('title', d.count ? money(d.total) + ' · ' + custCount(d.count) : 'مفيش مديونيات');
 }
 function lastActivity(customerId){
   var at = '';
@@ -1735,7 +1736,6 @@ document.addEventListener('click', function(ev){
   else if(act === 'print'){ setPageSize(ui.printSize); try{ window.print(); }catch(e){} }
   else if(act === 'set-size'){ var sz = el.getAttribute('data-size'); ui.printSize = sz === 'a4' ? 'a4' : (sz === '58' ? '58' : '80'); render(); setPageSize(ui.printSize); }
   else if(act === 'store-filter'){ ui.storeFilter = el.getAttribute('data-val') || 'all'; render(); }
-  else if(act === 'open-debts'){ ui.screen = 'debts'; ui.openDebt = null; ui.debtMsg = ''; ui.done = null; render(); }
   else if(act === 'open-debt'){ ui.openDebt = id; ui.debtMsg = ''; render(); }
   else if(act === 'close-debt'){ ui.openDebt = null; render(); }
   else if(act === 'save-debt-payment'){
