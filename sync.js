@@ -299,6 +299,15 @@
       .catch(function(e){ S.err = arErr(e); r(); });
   };
 
+  /* قراءة حد الأجل من السيرفر وقت البيع، عشان لو صاحب المحل عدّله لسه */
+  S.freshCustomer = function(id){
+    if(!S.on || !S.shopId || !id) return Promise.resolve(null);
+    return store.collection('shops').doc(S.shopId).collection('customers').doc(id)
+      .get({ source:'server' })
+      .then(function(d){ return d.exists ? (d.data() || null) : null; })
+      .catch(function(){ return null; });
+  };
+
   S.changeShop = function(){
     if(!S.user) return;
     /* المحل بيفضل محفوظ للحساب ده، عشان يقدر يرجع له من غير كود */
