@@ -29,6 +29,31 @@
   function isoNow(){ return new Date().toISOString(); }
   function saveShopId(id){ try{ window.localStorage.setItem('shop-sync-v1', id); }catch(e){} }
   function savedShopId(){ try{ return window.localStorage.getItem('shop-sync-v1') || ''; }catch(e){ return ''; } }
+  /* محل كل حساب محفوظ على الجهاز، عشان الرجوع يدخل على طول من غير كود */
+  function memAll(){
+    try{ return JSON.parse(window.localStorage.getItem('shop-membership-v2') || '{}') || {}; }catch(e){ return {}; }
+  }
+  function remember(uid, shopId, code, name, role){
+    if(!uid || !shopId) return;
+    try{
+      var all = memAll();
+      all[uid] = {shopId:shopId, code:code || '', name:name || '', role:role || 'rep', at:nowMs()};
+      window.localStorage.setItem('shop-membership-v2', JSON.stringify(all));
+    }catch(e){}
+    saveShopId(shopId);
+  }
+  function remembered(uid){
+    var all = memAll();
+    return (uid && all[uid]) ? all[uid] : null;
+  }
+  function forget(uid){
+    try{
+      var all = memAll();
+      if(uid) delete all[uid];
+      window.localStorage.setItem('shop-membership-v2', JSON.stringify(all));
+    }catch(e){}
+    try{ window.localStorage.removeItem('shop-sync-v1'); }catch(e){}
+  }
 
   function arErr(e){
     var c = (e && e.code) || '';
@@ -66,7 +91,13 @@
     return out + '</div>';
   }
   function joinScreen(){
+    var mem = S.user ? remembered(S.user.uid) : null;
     var out = '<div class="panel"><div class="head"><b>المحل</b></div>';
+    if(mem && mem.shopId){
+      out += '<p class="note" style="margin:0 0 10px">محل محفوظ على الجهاز ده' + (mem.name ? ': ' + esc(mem.name) : '') + '.</p>' +
+        '<div class="actions"><button class="primary" data-sync="enterremembered">ادخل المحل</button></div>' +
+        '<div class="sh-sep" style="margin:16px 0"></div>';
+    }
     out += '<p class="note" style="margin:0 0 12px">لو انت صاحب المحل: أنشئ محل جديد، وهيطلع لك كود تبعته للمناديب. لو انت مندوب: اكتب الكود اللي صاحب المحل بعته لك.</p>';
     out += '<label class="field"><span>اسم المحل (لو بتنشئ محل جديد)</span><input type="text" id="sx-shop" value="' + esc(db.shop && db.shop.name ? db.shop.name : '') + '" placeholder="اسم المحل"></label>';
     out += '<div class="actions"><button class="primary" data-sync="createshop"' + (S.busy ? ' disabled' : '') + '>أنشئ محل جديد</button></div>';
@@ -118,7 +149,8 @@
       });
       out += '</div>';
     }
-    out += '<div class="actions"><button class="ghost" data-sync="logout">خروج من الحساب</button></div>';
+    out += '<div class="actions"><button class="ghost" data-sync="changeshop">تغيير المحل</button>' +
+      '<button class="ghost" data-sync="logout">خروج من الحساب</button></div>';
     return out + '</div>';
   };
 
@@ -267,6 +299,13 @@
       .catch(function(e){ S.err = arErr(e); r(); });
   };
 
+  S.changeShop = function(){
+    if(!S.user) return;
+    forget(S.user.uid);
+    unsubAll();
+    S.shopId = ''; S.member = null; S.code = ''; S.view = 'join'; S.err = ''; r();
+  };
+
   S.saveShop = function(shop){
     if(!S.on || !S.shopId || !shop) return;
     store.collection('shops').doc(S.shopId).set({name:shop.name || '', phone:shop.phone || '', updatedAt:nowMs()}, {merge:true}).catch(function(){});
@@ -309,6 +348,7 @@
         S.member = {name:myName(), role:'owner', email:S.user.email || ''};
         S.shopId = shopId; S.code = code; S.busy = false;
         saveShopId(shopId);
+        remember(S.user.uid, shopId, code, S.member.name, 'owner');
         if(name && (!db.shop || !db.shop.name)){ db.shop.name = name; saveDB(); }
         startSync(); r();
       })
@@ -330,6 +370,7 @@
           S.member = {name:myName(), role:'rep', email:S.user.email || ''};
           S.shopId = shopId; S.code = code; S.busy = false;
           saveShopId(shopId);
+          remember(S.user.uid, shopId, code, S.member.name, 'rep');
           startSync(); r();
         });
     }).catch(function(e){
@@ -339,29 +380,39 @@
     });
   }
 
+  function enterShop(shopId, data, fallback){
+    var m = data || {};
+    S.member = {name:m.name || (fallback && fallback.name) || '', role:m.role || (fallback && fallback.role) || 'rep',
+                email:m.email || (S.user && S.user.email) || '', code:m.code || (fallback && fallback.code) || ''};
+    S.shopId = shopId;
+    S.code = S.member.code || '';
+    remember(S.user.uid, shopId, S.code, S.member.name, S.member.role);
+    startSync(); r();
+  }
   function loadMembership(){
     var uid = S.user.uid;
-    var known = savedShopId();
-    function finish(doc){
-      if(!doc || !doc.exists){ S.member = null; S.shopId = ''; S.view = 'join'; r(); return; }
-      S.member = doc.data() || {};
-      S.shopId = S.member.shopId || doc.ref.parent.parent.id;
-      S.code = S.member.code || '';
-      saveShopId(S.shopId);
-      startSync(); r();
+    var mem = remembered(uid);
+    if(!mem){
+      var old = savedShopId();
+      if(old) mem = {shopId:old, code:'', name:'', role:'rep'};
     }
-    if(known){
-      store.collection('shops').doc(known).collection('members').doc(uid).get()
-        .then(finish)
+    if(mem && mem.shopId){
+      store.collection('shops').doc(mem.shopId).collection('members').doc(uid).get()
+        .then(function(d){
+          if(d.exists){ enterShop(mem.shopId, d.data() || {}, mem); return; }
+          forget(uid);
+          S.member = null; S.shopId = ''; S.view = 'join'; S.err = ''; r();
+        })
         .catch(function(){
-          store.collectionGroup('members').where('uid', '==', uid).limit(1).get().then(function(qs){
-            finish(qs.empty ? null : qs.docs[0]);
-          }).catch(function(e){ S.err = arErr(e); S.view = 'join'; r(); });
+          /* مفيش نت أو لسه بنتأكد: ندخل بالمحل المحفوظ، والتزامن هيرجع لوحده */
+          enterShop(mem.shopId, null, mem);
         });
       return;
     }
-    store.collectionGroup('members').where('uid', '==', uid).limit(1).get().then(function(qs){
-      finish(qs.empty ? null : qs.docs[0]);
+    store.collectionGroup('members').where('uid', '==', uid).limit(5).get().then(function(qs){
+      if(qs.empty){ S.member = null; S.shopId = ''; S.view = 'join'; r(); return; }
+      var d = qs.docs[0];
+      enterShop(d.ref.parent.parent.id, d.data() || {}, null);
     }).catch(function(e){ S.err = arErr(e); S.view = 'join'; r(); });
   }
 
@@ -406,6 +457,11 @@
       auth.sendPasswordResetEmail(em3).then(function(){ S.err = ''; S.status = 'بعتنا لك إيميل فيه لينك تغيير الباسورد.'; r(); })
         .catch(function(e){ S.err = arErr(e); r(); });
     }
+    else if(a === 'enterremembered'){
+      var mem = S.user ? remembered(S.user.uid) : null;
+      if(mem && mem.shopId){ S.err = ''; enterShop(mem.shopId, null, mem); }
+    }
+    else if(a === 'changeshop'){ S.changeShop(); }
     else if(a === 'createshop'){ createShop(val('sx-shop').trim()); }
     else if(a === 'joincode'){ joinByCode(val('sx-code')); }
     else if(a === 'removemember'){
@@ -419,6 +475,7 @@
     }
     else if(a === 'logout'){
       unsubAll();
+      if(S.user) forget(S.user.uid);
       try{ window.localStorage.removeItem('shop-sync-v1'); }catch(e){}
       auth.signOut();
     }
