@@ -404,11 +404,18 @@ var app = document.getElementById('app');
 var nav = document.getElementById('nav');
 var banner = document.getElementById('banner');
 
+function sheetHeightMm(){
+  var sh = document.querySelector('.sheet');
+  if(!sh) return 180;
+  var mm = (sh.getBoundingClientRect().height + 20) * 25.4 / 96;
+  return Math.min(1000, Math.max(40, Math.round(mm * 1.08 + 4)));
+}
 function setPageSize(size){
   var st = document.getElementById('pagesize');
   if(!st){ st = document.createElement('style'); st.id = 'pagesize'; document.head.appendChild(st); }
-  st.textContent = size === 'a4' ? '@page{size:A4;margin:12mm}'
-    : (size === '58' ? '@page{size:58mm auto;margin:1mm 0.5mm}' : '@page{size:80mm auto;margin:2mm 1mm}');
+  if(size === 'a4'){ st.textContent = '@page{size:A4;margin:12mm}'; return; }
+  var w = size === '58' ? 58 : 80;
+  st.textContent = '@page{size:' + w + 'mm ' + sheetHeightMm() + 'mm;margin:1mm 0.5mm}';
 }
 function renderBanner(){
   var extra = (window.SYNC && window.SYNC.banner) ? window.SYNC.banner() : '';
