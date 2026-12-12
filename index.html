@@ -276,6 +276,8 @@ function limitOf(c){ var v = c ? num(c.debtLimit) : 0; return v > 0 ? v : 0; }
 function cartonOf(p){ var n = Math.round(num(p && p.per)); return n > 0 ? n : 50; }
 function cartonPriceOf(p){ var v = num(p && p.cartonPrice); return v > 0 ? v : 0; }
 function hasCarton(p){ return cartonPriceOf(p) > 0; }
+function wsPriceOf(p){ var v = num(p && p.wsPrice); return v > 0 ? v : 0; }
+function isWholesaleCustomer(c){ return !!c && c.kind === 'wholesale'; }
 function stockText(p){
   var st = stockOf(p);
   if(!hasCarton(p)) return qty(st) + ' خرطوشة';
@@ -371,7 +373,7 @@ var ui = {
   paying:null, saleCustomer:null, saleQuery:'', cart:{}, cartC:{}, showBackup:false, restoring:false,
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
-  storeSort:'', storeFilter:'all'
+  storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail'
 };
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
@@ -499,6 +501,7 @@ function productPanel(){
     '<label class="field"><span>الكمية في المخزن (بالخرطوشة)</span><input type="text" class="num" inputmode="numeric" id="pf-stock" value="' + stock + '" placeholder="0"></label>' +
     '<div class="fieldrow"><label class="field"><span>عدد الخراطيش في الكرتونة</span><input type="text" class="num" inputmode="numeric" id="pf-per" value="' + (editing && editing.per ? editing.per : 50) + '" placeholder="50"></label>' +
     '<label class="field"><span>سعر الكرتونة (ج.م)</span><input type="text" class="num" inputmode="decimal" id="pf-carton" value="' + (editing && editing.cartonPrice ? editing.cartonPrice : '') + '" placeholder="فاضي = مفيش بيع بالكرتونة"></label></div>' +
+    '<label class="field"><span>سعر الجملة (ج.م) — للخرطوشة</span><input type="text" class="num" inputmode="decimal" id="pf-ws" value="' + (editing && editing.wsPrice ? editing.wsPrice : '') + '" placeholder="فاضي = الصنف مش بيتباع بالجملة"></label>' +
     '<p class="note" style="margin:-6px 0 10px">لو غيّرت الرقم هنا بيتسجل كجرد، والتوريد الجديد استخدم زرار «توريد / استلام كمية».</p>' +
     '<p class="err" id="pf-err" style="display:none"></p>' +
     '<div class="actions"><button class="primary" data-act="save-product">' + (editing ? 'حفظ التعديل' : 'إضافة الصنف') + '</button>' +
@@ -528,8 +531,13 @@ function supplyPanel(){
   if(!p){ ui.supply = null; return ''; }
   return '<div class="panel"><div class="head"><b>توريد: ' + esc(p.name) + '</b>' +
     '<button class="close" data-act="supply-close" aria-label="إغلاق">×</button></div>' +
-    '<p class="note" style="margin:0 0 10px">الكمية الحالية في المخزن ' + qty(stockOf(p)) + ' علبة.</p>' +
-    '<label class="field"><span>الكمية اللي وصلت (علبة)</span><input type="text" class="num" inputmode="numeric" id="sup-qty" placeholder="0"></label>' +
+    '<p class="note" style="margin:0 0 10px">الكمية الحالية في المخزن ' + stockText(p) + '.</p>' +
+    '<div class="tools" style="margin:0 0 8px"><div class="chips">' +
+      chip('supply-unit','single','بالخرطوشة', (sup.unit || 'single') === 'single') +
+      chip('supply-unit','carton','بالكرتونة (' + qty(cartonOf(p)) + ' خرطوشة)', sup.unit === 'carton') +
+    '</div></div>' +
+    '<label class="field"><span>الكمية اللي وصلت (' + ((sup.unit === 'carton') ? 'كرتونة' : 'خرطوشة') + ')</span><input type="text" class="num" inputmode="numeric" id="sup-qty" placeholder="0"></label>' +
+    ((sup.unit === 'carton') ? '<p class="note" style="margin:-6px 0 10px">الكرتونة بتتحسب ' + qty(cartonOf(p)) + ' خرطوشة في المخزن.</p>' : '') +
     '<label class="field"><span>ملاحظة (اختياري)</span><input type="text" id="sup-note" placeholder="مثال: توريد من المخزن"></label>' +
     '<p class="err" id="sup-err" style="display:none"></p>' +
     '<div class="actions"><button class="primary" data-act="supply-save" data-id="' + p.id + '">أضف للمخزن</button>' +
@@ -541,17 +549,26 @@ function supplyPanel(){
    ========================================================================= */
 function viewCustomers(){
   var q = ui.customerQuery.trim();
-  var list = q ? db.customers.filter(function(c){ return matches(c.name + ' ' + (c.phone || ''), q); }) : db.customers;
-  var out = '';
+  var kind = ui.custKind === 'wholesale' ? 'wholesale' : 'retail';
+  var pool = db.customers.filter(function(c){ return kind === 'wholesale' ? isWholesaleCustomer(c) : !isWholesaleCustomer(c); });
+  var list = q ? pool.filter(function(c){ return matches(c.name + ' ' + (c.phone || ''), q); }) : pool;
+  var wsAll = db.customers.filter(isWholesaleCustomer).length;
+  var out = '<div class="tools" style="margin:0 0 4px"><div class="chips">' +
+    chip('cust-kind','retail','عملاء عادي (' + qty(db.customers.length - wsAll) + ')', kind === 'retail') +
+    chip('cust-kind','wholesale','عملاء جملة (' + qty(wsAll) + ')', kind === 'wholesale') +
+    '</div></div>';
   if(ui.openCustomer) out += customerPanel(ui.openCustomer);
-  if(!ui.openCustomer && !ui.creatingCustomer) out += '<button class="secondary" data-act="new-customer">إضافة عميل</button>';
-  if(ui.creatingCustomer) out += customerForm();
-  if(!db.customers.length){ out += '<p class="empty">لسه مفيش عملاء. دوس «إضافة عميل» واكتب اسمه ورقمه.</p>'; return out; }
-  if(db.customers.length){
-    out += '<label class="field" style="margin-top:14px"><span>دوّر على عميل</span>' +
-           '<input type="search" data-act="customer-query" value="' + esc(ui.customerQuery) + '" placeholder="الاسم أو الرقم"></label>';
-    if(q) out += '<p class="count">' + qty(list.length) + ' من ' + qty(db.customers.length) + '</p>';
+  if(!ui.openCustomer && !ui.creatingCustomer){
+    if(kind === 'wholesale'){
+      if(amOwner()) out += '<button class="secondary" data-act="new-customer">إضافة عميل جملة</button>';
+      else out += '<p class="note">عملاء الجملة بيضيفهم صاحب المحل بس. تقدر تبيع لأي عميل جملة موجود في القايمة.</p>';
+    } else out += '<button class="secondary" data-act="new-customer">إضافة عميل</button>';
   }
+  if(ui.creatingCustomer) out += customerForm();
+  if(!pool.length){ out += '<p class="empty">' + (kind === 'wholesale' ? 'لسه مفيش عملاء جملة.' : 'لسه مفيش عملاء. دوس «إضافة عميل» واكتب اسمه ورقمه.') + '</p>'; return out; }
+  out += '<label class="field" style="margin-top:14px"><span>دوّر على عميل</span>' +
+         '<input type="search" data-act="customer-query" value="' + esc(ui.customerQuery) + '" placeholder="الاسم أو الرقم"></label>';
+  if(q) out += '<p class="count">' + qty(list.length) + ' من ' + qty(pool.length) + '</p>';
   if(!list.length) out += '<p class="empty">مفيش عميل بالاسم أو الرقم ده.</p>';
   out += '<div>';
   list.forEach(function(c){
@@ -565,7 +582,8 @@ function viewCustomers(){
   return out;
 }
 function customerForm(){
-  return '<div class="panel"><div class="head"><b>عميل جديد</b><button class="close" data-act="close-panel" aria-label="إغلاق">×</button></div>' +
+  var wsForm = (ui.screen === 'customers') ? (ui.custKind === 'wholesale') : !!ui.wsMode;
+  return '<div class="panel"><div class="head"><b>' + (wsForm ? 'عميل جملة جديد' : 'عميل جديد') + '</b><button class="close" data-act="close-panel" aria-label="إغلاق">×</button></div>' +
     '<label class="field"><span>اسم العميل</span><input type="text" id="cf-name" placeholder="مثال: محمود"></label>' +
     '<label class="field"><span>رقم الموبايل</span><input type="text" class="num" inputmode="tel" id="cf-phone" placeholder="01xxxxxxxxx"></label>' +
     (amOwner() ? '<label class="field"><span>حد الأجل (ج.م) — اختياري</span><input type="text" class="num" inputmode="decimal" id="cf-limit" placeholder="مثال: 500. فاضي = من غير حد"></label>' : '') +
@@ -577,11 +595,11 @@ function customerPanel(id){
   if(!c) return '';
   var b = balance(c.id);
   var hist = db.sales.filter(function(s){ return s.customerId === c.id; }).map(function(s){
-      return {id:s.id, saleId:s.id, at:s.at, label:'فاتورة #' + saleNo(s) + ' · ' + qty(s.lines.reduce(function(a,l){ return a+l.qty; },0)) + ' علبة', amount:s.total, credit:false};
+      return {id:s.id, saleId:s.id, at:s.at, label:'فاتورة' + (s.kind === 'wholesale' ? ' جملة' : '') + ' #' + saleNo(s) + ' · ' + qty(s.lines.reduce(function(a,l){ return a+l.qty; },0)) + ' وحدة', amount:s.total, credit:false};
     }).concat(db.payments.filter(function(p){ return p.customerId === c.id; }).map(function(p){
       return {id:p.id, at:p.at, label:'دفعة', amount:p.amount, credit:true};
     })).sort(function(a,b2){ return a.at < b2.at ? 1 : -1; }).slice(0,8);
-  var out = '<div class="panel"><div class="head"><b>' + esc(c.name) + '</b><button class="close" data-act="close-panel" aria-label="إغلاق">×</button></div>';
+  var out = '<div class="panel"><div class="head"><b>' + esc(c.name) + (isWholesaleCustomer(c) ? ' <span class="d" style="font-weight:400;color:var(--teal)">· عميل جملة</span>' : '') + '</b><button class="close" data-act="close-panel" aria-label="إغلاق">×</button></div>';
   if(ui.paying === c.id){
     out += '<p class="note">' + (b > 0 ? 'الرصيد الحالي ' + money(b) + '.' : 'الرصيد مسدد بالكامل.') + '</p>' +
       '<label class="field"><span>المبلغ اللي دفعه (ج.م)</span><input type="text" class="num" inputmode="decimal" id="pay-amount" value="' + (b > 0 ? Math.round(b*100)/100 : '') + '"></label>' +
@@ -644,7 +662,7 @@ function saleSheet(sale){
   var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
   var paidNow = salePaid(sale);
   var left = c ? balance(c.id) : (sale.total - paidNow);
-  var out = '<div class="sheet s' + (ui.printSize === 'a4' ? 'a4' : '80') + '">' + sheetHead('فاتورة بيع') +
+  var out = '<div class="sheet s' + (ui.printSize === 'a4' ? 'a4' : '80') + '">' + sheetHead(sale.kind === 'wholesale' ? 'فاتورة جملة' : 'فاتورة بيع') +
     '<div class="sh-meta">' +
       '<div><span>رقم الفاتورة</span><b class="ltr">#' + saleNo(sale) + '</b></div>' +
       '<div><span>التاريخ</span><b>' + fullDate(sale.at) + ' · ' + timeLabel(sale.at) + '</b></div>' +
@@ -734,13 +752,15 @@ function viewStatement(){
    بيع
    ========================================================================= */
 function viewSale(){
-  var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0] || null;
-  var sellable = db.products.filter(function(p){ return p.price > 0 && stockOf(p) > 0; });
+  var ws = !!ui.wsMode;
+  var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); })[0] || null;
+  var priceOf = function(p){ return ws ? wsPriceOf(p) : p.price; };
+  var sellable = db.products.filter(function(p){ return (ws ? wsPriceOf(p) > 0 : p.price > 0) && stockOf(p) > 0; });
   var q = ui.saleQuery.trim();
   var visible = q ? sellable.filter(function(p){ return matches(p.name, q); }) : sellable;
-  var withoutPrice = db.products.filter(function(p){ return p.price <= 0; }).length;
+  var withoutPrice = db.products.filter(function(p){ return ws ? wsPriceOf(p) <= 0 : p.price <= 0; }).length;
   var lines = sellable.filter(function(p){ return (ui.cart[p.id]||0) > 0 || (ui.cartC[p.id]||0) > 0; });
-  var sum = lines.reduce(function(a,p){ return a + p.price*(ui.cart[p.id]||0) + cartonPriceOf(p)*(ui.cartC[p.id]||0); },0);
+  var sum = lines.reduce(function(a,p){ return a + priceOf(p)*(ui.cart[p.id]||0) + (ws ? 0 : cartonPriceOf(p)*(ui.cartC[p.id]||0)); },0);
   var units = lines.reduce(function(a,p){ return a + (ui.cart[p.id]||0) + (ui.cartC[p.id]||0)*cartonOf(p); },0);
   var out = '';
 
@@ -752,6 +772,8 @@ function viewSale(){
     return out;
   }
 
+  out += '<div class="tools" style="margin:0 0 2px"><div class="chips">' +
+    chip('sale-mode','retail','بيع عادي', !ws) + chip('sale-mode','ws','بيع جملة', ws) + '</div></div>';
   out += '<h2>العميل</h2>';
   if(c){
     out += '<div class="pick"><b>' + esc(c.name) + '</b><span>عليه ' + money(Math.max(0,balance(c.id))) +
@@ -762,16 +784,17 @@ function viewSale(){
   }
   if(ui.creatingCustomer) out += customerForm();
   if(!c || ui.pickingCustomer){
-    if(db.customers.length){
+    var pickable = db.customers.filter(function(x){ return ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x); });
+    if(pickable.length){
       out += '<div>';
-      db.customers.forEach(function(x){
+      pickable.forEach(function(x){
         out += '<button class="row" data-act="pick-customer" data-id="' + x.id + '">' +
           '<span class="main"><span class="name">' + esc(x.name) + '</span><span class="detail">' + esc(x.phone || 'من غير رقم') + '</span></span>' +
           '<span class="val">' + money(Math.max(0,balance(x.id))) + '</span></button>';
       });
       out += '</div>';
-    } else out += '<p class="empty">لسه مفيش عملاء مسجلين.</p>';
-    out += '<div class="actions"><button class="ghost" data-act="new-customer-sale">إضافة عميل جديد</button></div>';
+    } else out += '<p class="empty">' + (ws ? 'لسه مفيش عملاء جملة. صاحب المحل هو اللي بيضيفهم من العملاء.' : 'لسه مفيش عملاء مسجلين.') + '</p>';
+    if(!ws || amOwner()) out += '<div class="actions"><button class="ghost" data-act="new-customer-sale">' + (ws ? 'إضافة عميل جملة' : 'إضافة عميل جديد') + '</button></div>';
   }
 
   out += '<h2>الأصناف</h2>';
@@ -791,11 +814,11 @@ function viewSale(){
       var room = stockOf(p) - n - nc*per;
       var maxC = Math.floor(room / per);
       out += '<div class="item"><span class="main" style="display:flex;flex-direction:column;min-width:0;flex:1 1 auto">' +
-        '<span class="name">' + esc(p.name) + '</span><span class="detail">' + money(p.price) + ' · باقي ' + stockText(p) + '</span></span>' +
+        '<span class="name">' + esc(p.name) + '</span><span class="detail">' + money(priceOf(p)) + (ws ? ' · سعر جملة' : '') + ' · باقي ' + stockText(p) + '</span></span>' +
         '<span class="step"><button data-act="cart-minus" data-id="' + p.id + '"' + (n ? '' : ' disabled') + ' aria-label="تقليل">−</button>' +
         '<span class="n' + (n ? ' on' : '') + '">' + n + '</span>' +
         '<button data-act="cart-plus" data-id="' + p.id + '"' + (room <= 0 ? ' disabled' : '') + ' aria-label="زيادة">+</button></span></div>';
-      if(hasCarton(p)){
+      if(!ws && hasCarton(p)){
         out += '<div class="item" style="border-top:0;padding-top:0"><span class="main" style="display:flex;flex-direction:column;min-width:0;flex:1 1 auto">' +
           '<span class="detail">' + money(cartonPriceOf(p)) + ' الكرتونة · ' + qty(per) + ' خرطوشة</span></span>' +
           '<span class="step"><button data-act="cartc-minus" data-id="' + p.id + '"' + (nc ? '' : ' disabled') + ' aria-label="تقليل">−</button>' +
@@ -815,9 +838,9 @@ function viewSale(){
     lines.forEach(function(p){
       var n = ui.cart[p.id]||0;
       var nc = ui.cartC[p.id]||0;
-      if(n) out += '<div class="line"><span class="m"><span class="t">' + esc(p.name) + '</span><span class="d">' + qty(n) + ' خرطوشة × ' + money(p.price) + '</span></span>' +
-        '<span class="v">' + money(p.price*n) + '</span></div>';
-      if(nc) out += '<div class="line"><span class="m"><span class="t">' + esc(p.name) + '</span><span class="d">' + qty(nc) + ' كرتونة × ' + money(cartonPriceOf(p)) + '</span></span>' +
+      if(n) out += '<div class="line"><span class="m"><span class="t">' + esc(p.name) + '</span><span class="d">' + qty(n) + ' خرطوشة × ' + money(priceOf(p)) + '</span></span>' +
+        '<span class="v">' + money(priceOf(p)*n) + '</span></div>';
+      if(!ws && nc) out += '<div class="line"><span class="m"><span class="t">' + esc(p.name) + '</span><span class="d">' + qty(nc) + ' كرتونة × ' + money(cartonPriceOf(p)) + '</span></span>' +
         '<span class="v">' + money(cartonPriceOf(p)*nc) + '</span></div>';
     });
     out += '</div>';
@@ -1420,12 +1443,15 @@ document.addEventListener('click', function(ev){
     var perEl = document.getElementById('pf-per'), carEl = document.getElementById('pf-carton');
     var perIn = perEl ? Math.round(Math.max(0, parseNum(perEl.value) || 0)) : 0;
     var carIn = carEl ? Math.max(0, parseNum(carEl.value) || 0) : 0;
+    var wsEl = document.getElementById('pf-ws');
+    var wsIn = wsEl ? Math.max(0, parseNum(wsEl.value) || 0) : 0;
     if(!nm){ showErr('pf-err','اكتب اسم الصنف الأول.'); return; }
     var priceIn = Math.max(0, pr||0);
     var qtyIn = Math.round(Math.max(0, st||0));
     if(ui.editing === 'new'){
       var np = {id:uid('p'), name:nm, price:priceIn, stock:qtyIn, base:qtyIn, baseAt:new Date().toISOString(), updatedAt:Date.now(),
-                per:(perIn > 0 ? perIn : 50), cartonPrice:(carIn > 0 ? Math.round(carIn*100)/100 : 0)};
+                per:(perIn > 0 ? perIn : 50), cartonPrice:(carIn > 0 ? Math.round(carIn*100)/100 : 0),
+                wsPrice:(wsIn > 0 ? Math.round(wsIn*100)/100 : 0)};
       db.products.push(np); syncRec('products', np);
     } else {
       var cur = db.products.filter(function(p){ return p.id === ui.editing; })[0];
@@ -1434,6 +1460,7 @@ document.addEventListener('click', function(ev){
         cur.name = nm; cur.price = priceIn; cur.updatedAt = Date.now();
         cur.per = (perIn > 0 ? perIn : 50);
         cur.cartonPrice = (carIn > 0 ? Math.round(carIn*100)/100 : 0);
+        cur.wsPrice = (wsIn > 0 ? Math.round(wsIn*100)/100 : 0);
         if(diff){ var mvd = addMove(cur.id, diff, 'adjust', 'جرد'); syncRec('moves', mvd); }
         syncRec('products', cur);
       }
@@ -1443,6 +1470,13 @@ document.addEventListener('click', function(ev){
   else if(act === 'supply-open'){
     if(!amOwner()) return; ui.supply = {productId:null, query:''}; ui.editing = null; render(); }
   else if(act === 'supply-close'){ ui.supply = null; render(); }
+  else if(act === 'supply-unit'){ ui.supply = ui.supply || {}; ui.supply.unit = el.getAttribute('data-val') || 'single'; render(); }
+  else if(act === 'sale-mode'){
+    var mWs = el.getAttribute('data-val') === 'ws';
+    if(mWs !== !!ui.wsMode){ ui.wsMode = mWs; ui.cart = {}; ui.cartC = {}; ui.saleCustomer = null; ui.pickingCustomer = false; ui.done = null; }
+    render();
+  }
+  else if(act === 'cust-kind'){ ui.custKind = el.getAttribute('data-val') || 'retail'; ui.openCustomer = null; ui.creatingCustomer = false; render(); }
   else if(act === 'supply-pick'){
     if(!amOwner()) return; ui.supply = {productId:id, query:''}; render(); }
   else if(act === 'supply-save'){
@@ -1450,7 +1484,11 @@ document.addEventListener('click', function(ev){
     var sq = parseNum(document.getElementById('sup-qty').value);
     var sn = (document.getElementById('sup-note').value || '').trim();
     if(!sq || sq <= 0){ showErr('sup-err','اكتب الكمية اللي وصلت.'); return; }
-    var mv = addMove(id, Math.round(sq), 'supply', sn);
+    var supP = db.products.filter(function(x){ return x.id === id; })[0];
+    var byCarton = ui.supply && ui.supply.unit === 'carton';
+    var addUnits = Math.round(sq) * (byCarton ? cartonOf(supP) : 1);
+    var noteTxt = (byCarton ? 'توريد ' + qty(Math.round(sq)) + ' كرتونة' : '') + (sn ? (byCarton ? ' · ' : '') + sn : '');
+    var mv = addMove(id, addUnits, 'supply', noteTxt);
     if(mv) syncRec('moves', mv);
     ui.supply = null; saveDB(); render();
   }
@@ -1465,6 +1503,8 @@ document.addEventListener('click', function(ev){
   else if(act === 'new-customer'){ ui.creatingCustomer = true; render(); }
   else if(act === 'new-customer-sale'){ ui.creatingCustomer = true; ui.pickingCustomer = false; render(); }
   else if(act === 'save-customer'){
+    var wsCust = (ui.screen === 'customers') ? (ui.custKind === 'wholesale') : !!ui.wsMode;
+    if(wsCust && !amOwner()) return;
     var cname = document.getElementById('cf-name').value.trim();
     var phone = document.getElementById('cf-phone').value.trim();
     if(!cname){ showErr('cf-err','اكتب اسم العميل الأول.'); return; }
@@ -1472,6 +1512,7 @@ document.addEventListener('click', function(ev){
     var climEl = document.getElementById('cf-limit');
     var clim = (amOwner() && climEl) ? parseNum(climEl.value) : 0;
     var nc = {id:cid, name:cname, phone:phone, debtLimit:(clim > 0 ? Math.round(clim*100)/100 : 0), createdAt:new Date().toISOString(), updatedAt:Date.now()};
+    if(wsCust) nc.kind = 'wholesale';
     db.customers.push(nc); syncRec('customers', nc);
     ui.creatingCustomer = false;
     if(ui.screen === 'sale'){ ui.saleCustomer = cid; ui.pickingCustomer = false; }
@@ -1522,11 +1563,12 @@ document.addEventListener('click', function(ev){
     var cust = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0];
     var chosen = db.products.filter(function(p){ return (ui.cart[p.id]||0) > 0 || (ui.cartC[p.id]||0) > 0; });
     if(!cust || !chosen.length) return;
+    var saleWs = !!ui.wsMode;
     var commitSale = function(){
       var saleLines = [];
       chosen.forEach(function(p){
-        var n = ui.cart[p.id]||0, nc = ui.cartC[p.id]||0;
-        if(n) saleLines.push({productId:p.id, name:p.name, qty:n, price:p.price, unit:'single'});
+        var n = ui.cart[p.id]||0, nc = saleWs ? 0 : (ui.cartC[p.id]||0);
+        if(n) saleLines.push({productId:p.id, name:p.name, qty:n, price:(saleWs ? wsPriceOf(p) : p.price), unit:'single'});
         if(nc) saleLines.push({productId:p.id, name:p.name, qty:nc, price:cartonPriceOf(p), unit:'carton', per:cartonOf(p)});
       });
       var sum = saleLines.reduce(function(a,l){ return a + l.price*l.qty; },0);
@@ -1540,6 +1582,7 @@ document.addEventListener('click', function(ev){
       }
       var sale = {id:uid('s'), no:nextInvoiceNo(), customerId:cust.id, at:new Date().toISOString(), total:Math.round(sum*100)/100, paid:0,
                   rep:repName(), updatedAt:Date.now(), lines:saleLines};
+      if(saleWs) sale.kind = 'wholesale';
       db.sales.push(sale);
       chosen.forEach(function(p){
         var totUnits = (ui.cart[p.id]||0) + (ui.cartC[p.id]||0)*cartonOf(p);
