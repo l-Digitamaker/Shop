@@ -182,7 +182,8 @@
     });
   }
 
-  function watch(col){
+  function watch(col, attempt){
+    attempt = attempt || 0;
     var ref = store.collection('shops').doc(S.shopId).collection(col);
     var un = ref.onSnapshot(function(snap){
       var changed = false;
@@ -203,6 +204,12 @@
       if(firsts >= 5) setTimeout(pushAll, 400);
     }, function(e){
       S.err = arErr(e); S.ok = false; r();
+      if(attempt < 3){
+        setTimeout(function(){
+          try{ un(); }catch(x){}
+          watch(col, attempt + 1);
+        }, 2500);
+      }
     });
     unsubs.push(un);
   }
@@ -233,8 +240,11 @@
       if(x.name && (!db.shop || !db.shop.name)){ db.shop.name = x.name; saveDB(); }
       r();
     }, function(e){}));
-    ['products','customers','sales','payments','moves'].forEach(watch);
-    watchMembers();
+    setTimeout(function(){
+      if(!S.shopId) return;
+      ['products','customers','sales','payments','moves'].forEach(function(c){ watch(c, 0); });
+      watchMembers();
+    }, 400);
     if(S.member && S.member.role === 'owner' && db.shop && db.shop.name){
       shopRef.set({name:db.shop.name, phone:db.shop.phone || '', ownerUid:S.user.uid, code:S.code, updatedAt:nowMs()}, {merge:true}).catch(function(){});
     }
