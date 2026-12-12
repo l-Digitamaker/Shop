@@ -913,6 +913,14 @@ function monthName(m){
   var d = new Date(+p[0], (+p[1] || 1) - 1, 1);
   return d.toLocaleDateString('ar-EG-u-nu-latn', {month:'long', year:'numeric'});
 }
+function invCount(n){
+  n = num(n);
+  if(n === 0) return 'مفيش فواتير';
+  if(n === 1) return 'فاتورة واحدة';
+  if(n === 2) return 'فاتورتين';
+  if(n <= 10) return qty(n) + ' فواتير';
+  return qty(n) + ' فاتورة';
+}
 function repStat(label, value){ return '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>'; }
 function repTotals(sales){
   var t = {total:0, count:sales.length, cash:0, credit:0, ws:0, rt:0, units:0};
@@ -989,7 +997,7 @@ function viewReports(){
       keys.forEach(function(k){
         var tt = repTotals(byDay[k]);
         out += '<button class="row" data-act="rep-jump" data-id="' + k + '">' +
-          '<span class="main"><span class="name">' + esc(dayLabel(k)) + '</span><span class="detail">' + qty(tt.count) + ' فاتورة · ' + money(tt.ws) + ' جملة</span></span>' +
+          '<span class="main"><span class="name">' + esc(dayLabel(k)) + '</span><span class="detail">' + invCount(tt.count) + (tt.ws > 0 ? ' · ' + money(tt.ws) + ' جملة' : '') + '</span></span>' +
           '<span class="val">' + money(tt.total) + '</span></button>';
       });
       out += '</div>';
