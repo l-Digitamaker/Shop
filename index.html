@@ -407,8 +407,8 @@ var banner = document.getElementById('banner');
 function sheetHeightMm(){
   var sh = document.querySelector('.sheet');
   if(!sh) return 180;
-  var mm = (sh.getBoundingClientRect().height + 20) * 25.4 / 96;
-  return Math.min(1000, Math.max(40, Math.round(mm * 1.08 + 4)));
+  var mm = sh.getBoundingClientRect().height * 25.4 / 96;
+  return Math.min(1000, Math.max(40, Math.round(mm + 5)));
 }
 function setPageSize(size){
   var st = document.getElementById('pagesize');
