@@ -427,6 +427,9 @@ function cash(v){ var r = Math.round(num(v)*100)/100; return r.toLocaleString('e
 function chip(act, val, label, on){
   return '<button class="chip" data-act="' + act + '" data-val="' + esc(val) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + label + '</button>';
 }
+function chipId(act, val, id, label, on){
+  return '<button class="chip" data-act="' + act + '" data-val="' + esc(val) + '" data-id="' + esc(id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + label + '</button>';
+}
 
 /* =========================================================================
    حالة الواجهة
@@ -845,8 +848,8 @@ function customerPanel(id){
   }
   if(amOwner()){
     out += '<div class="field"><span>العميل ده تابع لمين؟</span><div class="chips">' +
-      chip('set-cust-rep','','مشترك (كل المندوبين)', !custRep(c)) +
-      repsList().map(function(m){ return chip('set-cust-rep', m.uid, m.name || m.email || 'مندوب', custRep(c) === m.uid); }).join('') +
+      chipId('set-cust-rep','', c.id, 'مشترك (كل المندوبين)', !custRep(c)) +
+      repsList().map(function(m){ return chipId('set-cust-rep', m.uid, c.id, m.name || m.email || 'مندوب', custRep(c) === m.uid); }).join('') +
       '</div><p class="note">المشترك بيظهر لكل المندوبين. لو خليته لمندوب واحد، هو اللي هيشوفه ويبيع له.</p></div>';
     out += '<label class="field"><span>حد الأجل (ج.م) — لصاحب المحل فقط</span>' +
       '<input type="text" class="num" inputmode="decimal" id="cl-amount" value="' + (lim > 0 ? lim : '') + '" placeholder="اكتب المبلغ، أو 0 = من غير حد"></label>' +
@@ -1156,8 +1159,8 @@ function assignPanel(id){
     '<button class="close" data-act="close-assign" aria-label="إغلاق">×</button></div>' +
     '<p class="note">دلوقتي: <b>' + (custRep(c) ? esc(repNameByUid(custRep(c))) : 'مشترك (كل المندوبين)') + '</b>. اختار مين يبقى مسؤول عنه.</p>' +
     '<div class="chips">' +
-      chip('set-cust-rep','','مشترك (كل المندوبين)', !custRep(c)) +
-      repsList().map(function(m){ return chip('set-cust-rep', m.uid, m.name || m.email || 'مندوب', custRep(c) === m.uid); }).join('') +
+      chipId('set-cust-rep','', c.id, 'مشترك (كل المندوبين)', !custRep(c)) +
+      repsList().map(function(m){ return chipId('set-cust-rep', m.uid, c.id, m.name || m.email || 'مندوب', custRep(c) === m.uid); }).join('') +
     '</div></div>';
 }
 
