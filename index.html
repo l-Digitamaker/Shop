@@ -88,6 +88,13 @@ button.mini{min-height:40px;padding:0 12px;border:1px solid var(--hair);border-r
 button.mini.danger{color:var(--red);border-color:rgba(190,40,40,.3)}
 .fieldrow{display:flex;gap:10px}
 .fieldrow>label.field{flex:1 1 0;min-width:0}
+.cwrap{position:relative}
+.cpop{position:absolute;top:calc(100% + 4px);right:0;left:0;z-index:60;background:#fff;
+  border:1px solid var(--hair);border-radius:12px;box-shadow:0 12px 30px rgba(15,25,40,.16);
+  max-height:min(52vh,300px);overflow:auto;padding:2px 12px;-webkit-overflow-scrolling:touch}
+.cpop[hidden]{display:none}
+.cpop .row{padding:10px 0}
+.cpop .cempty{padding:14px 0;color:var(--ink2);font-size:13px;text-align:center}
 .fieldrow>label.field.wide{flex:1.5 1 0}
 @media (max-width:345px){
   .fieldrow{gap:8px}
@@ -1002,6 +1009,38 @@ function remainText(paid, sum){
   }
   return 'الباقي <b>' + money(sum - paid) + '</b> هينزل مديونية على العميل';
 }
+/* نافذة العملاء العائمة تحت مربع البحث */
+function custPickable(){
+  var ws = !!ui.wsMode;
+  return db.customers.filter(function(x){ return canSeeCustomer(x) && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); });
+}
+function fillCustPop(){
+  var pop = document.getElementById('cpop');
+  if(!pop) return;
+  var q = String(ui.custQuery || '').trim();
+  var list = custPickable();
+  if(q) list = list.filter(function(x){ return matches(String(x.name || '') + ' ' + String(x.phone || ''), q); });
+  list = list.slice(0, 30);
+  if(!list.length){
+    pop.innerHTML = '<div class="cempty">' + (q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء') + '</div>';
+  } else {
+    pop.innerHTML = list.map(function(x){
+      return '<button class="row" data-act="pick-customer" data-id="' + x.id + '">' +
+        '<span class="main"><span class="name">' + esc(x.name) + '</span><span class="detail">' + esc(x.phone || 'من غير رقم') + '</span></span>' +
+        '<span class="val">' + money(Math.max(0,balance(x.id))) + '</span></button>';
+    }).join('');
+  }
+  pop.hidden = false;
+}
+function closeCustPop(clearQuery){
+  var pop = document.getElementById('cpop');
+  if(pop){ pop.hidden = true; pop.innerHTML = ''; }
+  if(clearQuery){
+    ui.custQuery = '';
+    var inp = document.querySelector('[data-act="cust-query"]');
+    if(inp) inp.value = '';
+  }
+}
 function viewSale(){
   var ws = !!ui.wsMode;
   var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); })[0] || null;
@@ -1029,31 +1068,19 @@ function viewSale(){
   out += '<div class="tools" style="margin:0 0 2px"><div class="chips">' +
     chip('sale-mode','retail','بيع عادي', !ws) + chip('sale-mode','ws','بيع جملة', ws) + '</div></div>';
   out += '<h2>العميل</h2>';
-  out += '<label class="field"><span>اكتب اسم العميل</span><input type="search" data-act="cust-query" value="' + esc(ui.custQuery || '') + '" placeholder="اسم العميل أو التليفون" autocomplete="off"></label>';
+  out += '<div class="cwrap"><label class="field"><span>اكتب اسم العميل</span><input type="search" data-act="cust-query" value="' + esc(ui.custQuery || '') + '" placeholder="اسم العميل أو التليفون" autocomplete="off"></label><div class="cpop" id="cpop" hidden></div></div>';
   if(c){
     out += '<div class="pick"><b>' + esc(c.name) + '</b><span>عليه ' + money(Math.max(0,balance(c.id))) +
       (limitOf(c) > 0 ? ' · حد الأجل ' + money(limitOf(c)) : '') + '</span>' +
       '<button class="ghost" data-act="clear-customer">مسح</button>' +
       '<button class="ghost" data-act="change-customer">تغيير</button></div>';
-  } else if(!ui.pickingCustomer && !ui.creatingCustomer && !String(ui.custQuery || '').trim()){
-    out += '<p class="empty">اختار العميل اللي بيشتري الأول.</p>';
+  } else if(!ui.creatingCustomer && !String(ui.custQuery || '').trim()){
+    out += '<p class="empty">دوس على المربع واختار العميل اللي بيشتري.</p>';
   }
   if(ui.creatingCustomer) out += customerForm();
-  if(!c || ui.pickingCustomer){
-    var pickable = db.customers.filter(function(x){ return canSeeCustomer(x) && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); });
-    var cq = String(ui.custQuery || '').trim();
-    if(cq) pickable = pickable.filter(function(x){ return matches(String(x.name || '') + ' ' + String(x.phone || ''), cq); }).slice(0, 8);
-    if(pickable.length){
-      out += '<div>';
-      pickable.forEach(function(x){
-        out += '<button class="row" data-act="pick-customer" data-id="' + x.id + '">' +
-          '<span class="main"><span class="name">' + esc(x.name) + '</span><span class="detail">' + esc(x.phone || 'من غير رقم') + '</span></span>' +
-          '<span class="val">' + money(Math.max(0,balance(x.id))) + '</span></button>';
-      });
-      out += '</div>';
-    } else out += '<p class="empty">' + (cq ? 'مفيش عميل بالاسم ده.' : (ws ? 'لسه مفيش عملاء جملة. صاحب المحل هو اللي بيضيفهم من العملاء.' : 'لسه مفيش عملاء مسجلين.')) + '</p>';
-    if(!cq && (!ws || amOwner())) out += '<div class="actions"><button class="ghost" data-act="new-customer-sale">' + (ws ? 'إضافة عميل جملة' : 'إضافة عميل جديد') + '</button></div>';
-  }
+  var pickableAll = db.customers.filter(function(x){ return canSeeCustomer(x) && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); });
+  if(!pickableAll.length) out += '<p class="empty">' + (ws ? 'لسه مفيش عملاء جملة. صاحب المحل هو اللي بيضيفهم من العملاء.' : 'لسه مفيش عملاء مسجلين.') + '</p>';
+  if(!ws || amOwner()) out += '<div class="actions"><button class="ghost" data-act="new-customer-sale">' + (ws ? 'إضافة عميل جملة' : 'إضافة عميل جديد') + '</button></div>';
 
   out += '<h2>الأصناف</h2>';
   if(lines.length) out += '<p class="note">في الفاتورة: ' + qty(lines.length) + ' صنف · ' + money(sum) + '</p>';
@@ -2138,7 +2165,7 @@ document.addEventListener('click', function(ev){
   }
   else if(act === 'pick-customer'){ ui.saleCustomer = id; ui.pickingCustomer = false; ui.custQuery = ''; ui.salePaid = null; render(); }
   else if(act === 'clear-customer'){ ui.saleCustomer = null; ui.custQuery = ''; ui.pickingCustomer = false; ui.salePaid = null; render(); }
-  else if(act === 'change-customer'){ ui.pickingCustomer = true; render(); }
+  else if(act === 'change-customer'){ ui.pickingCustomer = true; render(); fillCustPop(); var cin = document.querySelector('[data-act="cust-query"]'); if(cin) cin.focus(); }
   else if(act === 'cart-plus'){ var pp = db.products.filter(function(p){ return p.id === id; })[0];
     if(!pp) return;
     var maxP = unitOfProduct(pp) === 'carton' ? (stockOf(pp) / cartonOf(pp)) : stockOf(pp);
@@ -2257,13 +2284,27 @@ document.addEventListener('input', function(ev){
   if(act === 'store-query'){ ui.storeQuery = el.value; var pos = el.selectionStart; app.innerHTML = viewStore(); var again = app.querySelector('[data-act="store-query"]'); if(again){ again.focus(); again.setSelectionRange(pos,pos); } }
   else if(act === 'customer-query'){ ui.customerQuery = el.value; var p2 = el.selectionStart; app.innerHTML = viewCustomers(); var a2 = app.querySelector('[data-act="customer-query"]'); if(a2){ a2.focus(); a2.setSelectionRange(p2,p2); } }
   else if(act === 'sale-query'){ ui.saleQuery = el.value; var p3 = el.selectionStart; app.innerHTML = viewSale(); var a3 = app.querySelector('[data-act="sale-query"]'); if(a3){ a3.focus(); a3.setSelectionRange(p3,p3); } }
-  else if(act === 'cust-query'){ ui.custQuery = el.value; ui.pickingCustomer = true; var p4 = el.selectionStart; app.innerHTML = viewSale(); var a4 = app.querySelector('[data-act="cust-query"]'); if(a4){ a4.focus(); a4.setSelectionRange(p4,p4); } }
+  else if(act === 'cust-query'){ ui.custQuery = el.value; fillCustPop(); }
   else if(act === 'sale-paid'){
     /* بنحدّث سطر الباقي بس من غير ما نعيد رسم الشاشة، عشان الخانة ما تفقدش مكانها تحت صباعه */
     ui.salePaid = Math.max(0, parseNum(el.value) || 0);
     var box = document.getElementById('sale-remain');
     if(box) box.innerHTML = remainText(ui.salePaid, cartSum());
   }
+});
+/* نافذة العملاء العائمة: تتفتح مع الكتابة أو الضغط على المربع، وتتقفل بالاختيار أو بالضغط برة */
+document.addEventListener('focusin', function(ev){
+  var t = ev.target;
+  if(t && t.getAttribute && t.getAttribute('data-act') === 'cust-query') fillCustPop();
+});
+document.addEventListener('keydown', function(ev){
+  if(ev.key === 'Escape' || ev.key === 'Esc') closeCustPop(true);
+});
+document.addEventListener('click', function(ev){
+  var t = ev.target;
+  if(!t || !t.closest) return;
+  if(t.closest('#cpop') || t.closest('.cwrap') || t.closest('[data-act="change-customer"]')) return;
+  closeCustPop(true);
 });
 
 function commitCartQty(pr, raw){
