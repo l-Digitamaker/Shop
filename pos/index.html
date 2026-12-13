@@ -271,7 +271,7 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
     <button class="tool" id="tb-items" title="الأصناف"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>الأصناف</button>
     <button class="tool" id="tb-new" title="فاتورة جديدة"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.5 11h11L21 7H6"/></svg>جديدة</button>
     <button class="tool" id="tb-cust" title="العملاء"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2"/><path d="M17 11.5a2.8 2.8 0 100-5.6"/><path d="M16 20c0-2.4 1.3-3.9 3.5-4.2"/></svg>العملاء</button>
-    <button class="tool" id="tb-paid" title="المدفوع"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg>الدفع</button>
+    <button class="tool" id="tb-reports" title="التقارير"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>تقارير</button>
     <button class="tool" id="tb-debts" title="المديونيات"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/><path d="M15 16l3 3"/></svg>مديونيات</button>
     <button class="tool" id="tb-local" title="المحفوظة"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>المحفوظة</button>
     <button class="tool" id="tb-print" title="طباعة"><svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 16h10v4H7z"/></svg>طباعة</button>
@@ -345,6 +345,20 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
     </div>
   </div>
   <div id="cust-list"></div>
+</div>
+
+<div class="wrap" id="sc-reports" hidden>
+  <div class="card">
+    <div class="filters" style="margin-top:0">
+      <button class="fchip on" data-range="today">اليوم</button>
+      <button class="fchip" data-range="month">الشهر</button>
+      <button class="fchip" data-range="all">الكل</button>
+    </div>
+  </div>
+  <div class="card" id="rep-main"></div>
+  <div class="card" id="rep-top"></div>
+  <div class="card" id="rep-reps"></div>
+  <div class="card" id="rep-local"></div>
 </div>
 
 <div class="wrap" id="sc-store" hidden>
@@ -426,13 +440,21 @@ function demoSeed(){
     {id:'d5',name:'بوند',price:18,stock:40,per:50,cartonPrice:840,wsPrice:17}
   ];
   DATA.customers=[{id:'c1',name:'عميل نقدي',kind:'retail'},{id:'c2',name:'محمد الجملة',kind:'wholesale'}];
+  var T0=new Date(), D0=T0.toISOString().slice(0,10);
+  var D1=new Date(T0.getTime()-86400000).toISOString().slice(0,10);
+  var D2=new Date(T0.getTime()-2*86400000).toISOString().slice(0,10);
   DATA.sales=[
-    {id:'s1',no:1,customerId:'c1',at:'2026-12-10T10:20:00Z',total:160,paid:100},
-    {id:'s2',no:2,customerId:'c2',at:'2026-12-11T12:05:00Z',total:900,paid:0},
-    {id:'s3',no:3,customerId:'c1',at:'2026-12-12T09:15:00Z',total:75,paid:0}
+    {id:'s1',no:1,customerId:'c1',at:D0+'T10:20:00Z',total:160,paid:100,rep:'محمد المندوب',repUid:'u2',
+     lines:[{name:'كليوباترا كينج',qty:5,price:20},{name:'ميريت',qty:2,price:25}]},
+    {id:'s2',no:2,customerId:'c2',at:D0+'T12:05:00Z',total:900,paid:0,rep:'صاحب المحل',repUid:'u1',
+     lines:[{name:'مارلبورو',qty:1,price:45},{name:'ميريت',qty:3,price:25}]},
+    {id:'s3',no:3,customerId:'c1',at:D1+'T09:15:00Z',total:75,paid:0,rep:'محمد المندوب',repUid:'u2',
+     lines:[{name:'بوند',qty:2,price:18}]},
+    {id:'s4',no:4,customerId:'c2',at:D2+'T14:00:00Z',total:120,paid:120,rep:'محمد المندوب',repUid:'u2',
+     lines:[{name:'كليوباترا كينج',qty:6,price:20}]}
   ];
   DATA.moves=[];
-  DATA.payments=[{id:'p1',customerId:'c1',amount:100,at:'2026-12-10T10:20:00Z'}];
+  DATA.payments=[{id:'p1',customerId:'c1',amount:100,at:D0+'T10:20:00Z'}];
   DATA.members=[{uid:'u1',name:'صاحب المحل',role:'owner'},{uid:'u2',name:'محمد المندوب',role:'rep'}];
   DATA.customers[0].repUid='u2'; DATA.customers[0].phone='01000000001'; DATA.customers[0].debtLimit=0;
   DATA.customers[1].repUid=''; DATA.customers[1].phone='01000000002'; DATA.customers[1].debtLimit=2000;
@@ -799,6 +821,10 @@ function wire(){
   });
   $('#btn-new-cust').onclick=newCustSheet;
   $('#tb-debts').onclick=function(){ go('debts'); };
+  $$('[data-range]').forEach(function(b){
+    b.onclick=function(){ REP.range=b.getAttribute('data-range');
+      $$('[data-range]').forEach(function(x){x.classList.remove('on');}); b.classList.add('on'); renderReports(); };
+  });
   $('#sq').addEventListener('input',function(){ STORE.q=this.value; renderStore(); });
   $$('.fchip[data-sort]').forEach(function(b){
     b.onclick=function(){ STORE.sort=b.getAttribute('data-sort');
@@ -816,7 +842,7 @@ function wire(){
   $('#tb-new').onclick=function(){newInvoice();toast('فاتورة جديدة');};
   $('#tb-print').onclick=preview;
   $('#btn-preview').onclick=preview;
-  $('#tb-paid').onclick=function(){var p=$('#t-paid');p.focus();p.select();};
+  $('#tb-reports').onclick=function(){ go('reports'); };
 
   $('#t-paid').addEventListener('input',function(){ST.paid=num(this.value);recalc();});
   $('#t-paid').addEventListener('focus',function(){this.select();});
@@ -868,14 +894,16 @@ function go(screen,id){
   $('#sc-customer').hidden = screen!=='customer';
   $('#sc-debts').hidden = screen!=='debts';
   $('#sc-store').hidden = screen!=='store';
+  $('#sc-reports').hidden = screen!=='reports';
   $('#actions').style.display = screen==='sale' ? '' : 'none';
   $('#back').hidden = screen==='sale';
-  var titles={sale:'عمليات البيع',customers:'العملاء',customer:'حساب العميل',debts:'المديونيات',store:'المخزن'};
+  var titles={sale:'عمليات البيع',customers:'العملاء',customer:'حساب العميل',debts:'المديونيات',store:'المخزن',reports:'التقارير'};
   $('#h1').textContent = titles[screen]||'عمليات البيع';
   if(screen==='customers') renderCustomers();
   if(screen==='customer') renderCustomer(ST.viewCust);
   if(screen==='debts') renderDebts();
   if(screen==='store') renderStore();
+  if(screen==='reports') renderReports();
   window.scrollTo(0,0);
 }
 function renderCustomers(){
@@ -929,6 +957,53 @@ function renderCustomer(id){
   $('#btn-pay').onclick=function(){ paySheet(c); };
   $('#btn-statement').onclick=function(){ window.scrollTo(0,document.body.scrollHeight); };
   $('#btn-limit').onclick=function(){ limitSheet(c); };
+}
+var REP={range:'today'};
+function repFilter(list){
+  var today=new Date().toISOString().slice(0,10), mon=today.slice(0,7);
+  return list.filter(function(x){
+    var d=String(x.at||'').slice(0,10);
+    if(REP.range==='today') return d===today;
+    if(REP.range==='month') return d.slice(0,7)===mon;
+    return true;
+  });
+}
+function renderReports(){
+  var list=repFilter(DATA.sales);
+  var total=list.reduce(function(a,s){return a+num(s.total);},0);
+  var paid=list.reduce(function(a,s){return a+num(s.paid);},0);
+  var credit=r2(total-paid);
+  $('#rep-main').innerHTML='<h2>ملخص المبيعات</h2>'+
+    '<div class="sumrow"><span>إجمالي المبيعات</span><b style="color:#12325c">'+fmt(total)+'</b></div>'+
+    '<div class="sumrow"><span>عدد الفواتير</span><b style="font-size:17px;color:var(--ink)">'+list.length+'</b></div>'+
+    '<div class="hrow2"><span>نقدي (مدفوع)</span><b class="pos">'+fmt(paid)+'</b></div>'+
+    '<div class="hrow2"><span>آجل (باقي على العملاء)</span><b class="neg">'+fmt(credit)+'</b></div>';
+  var prod={};
+  list.forEach(function(s){ (s.lines||[]).forEach(function(l){
+    var k=l.name||'—'; prod[k]=prod[k]||{q:0,v:0};
+    prod[k].q+=num(l.qty); prod[k].v+=num(l.qty)*num(l.price);
+  });});
+  var top=Object.keys(prod).map(function(k){return {n:k,q:prod[k].q,v:prod[k].v};})
+    .sort(function(a,b){return b.v-a.v;}).slice(0,5);
+  $('#rep-top').innerHTML='<h2>أكثر الأصناف</h2>'+(top.length?top.map(function(x){
+    return '<div class="op"><span>'+esc(x.n)+'</span><span class="d">'+fmt(x.q)+' وحدة</span><b>'+fmt(x.v)+'</b></div>';
+  }).join(''):'<div class="empty" style="margin-top:6px">مفيش أصناف في الفترة دي</div>');
+  var reps={};
+  list.forEach(function(s){
+    var k=s.repUid||s.rep||'—';
+    reps[k]=reps[k]||{n:s.rep||repName(s.repUid)||'بدون مندوب',c:0,t:0};
+    reps[k].c++; reps[k].t+=num(s.total);
+  });
+  var rk=Object.keys(reps).map(function(k){return reps[k];}).sort(function(a,b){return b.t-a.t;});
+  $('#rep-reps').innerHTML='<h2>حسب المندوب</h2>'+(rk.length?rk.map(function(r){
+    return '<div class="op"><span>'+esc(r.n)+'</span><span class="d">'+r.c+' فاتورة</span><b>'+fmt(r.t)+'</b></div>';
+  }).join(''):'<div class="empty" style="margin-top:6px">مفيش مبيعات في الفترة دي</div>');
+  var li=local().invoices||[];
+  var lsum=li.reduce(function(a,v){return a+num(v.net);},0);
+  $('#rep-local').innerHTML='<h2>فواتير النسخة التجريبية (على الجهاز)</h2>'+
+    '<div class="sumrow"><span>عدد الفواتير المحلية</span><b style="font-size:17px;color:var(--ink)">'+li.length+'</b></div>'+
+    '<div class="sumrow"><span>إجماليها</span><b>'+fmt(lsum)+'</b></div>'+
+    '<div style="font-size:11.5px;color:var(--ink3);margin-top:4px">محسوبة لوحدها ومش داخلة في أرقام المحل فوق.</div>';
 }
 var STORE={q:'',sort:'name'};
 function renderStore(){
