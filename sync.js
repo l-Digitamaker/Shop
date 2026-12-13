@@ -291,12 +291,11 @@
   S.removeMember = function(uid){
     if(!S.shopId || !S.user || !uid) return;
     var shopRef = store.collection('shops').doc(S.shopId);
-    shopRef.get().then(function(d){
-      var blocked = ((d.data() || {}).blocked) || [];
-      if(blocked.indexOf(uid) < 0) blocked.push(uid);
-      return shopRef.set({blocked:blocked, updatedAt:nowMs()}, {merge:true})
-        .then(function(){ return shopRef.collection('members').doc(uid).delete(); });
-    }).then(function(){ S.err = ''; r(); })
+    /* الإزالة مش حظر: بنمسح العضوية بس. لو صاحب المحل رجّعله الكود تاني، بيدخل عادي.
+       بنمسح كمان أي قائمة حظر قديمة عشان الحسابات اللي اتشالت قبل كده تقدر ترجع. */
+    shopRef.collection('members').doc(uid).delete()
+      .then(function(){ return shopRef.set({blocked:[]}, {merge:true}).catch(function(){}); })
+      .then(function(){ S.err = ''; r(); })
       .catch(function(e){ S.err = arErr(e); r(); });
   };
 
