@@ -1,5 +1,5 @@
 /* نسخة تجريبية: كاش منفصل تمامًا عن البرنامج الأساسي (network-first) */
-const C='pos-test-v2';
+const C='pos-test-v3';
 self.addEventListener('install',e=>{e.waitUntil(self.skipWaiting());});
 self.addEventListener('activate',e=>{
   e.waitUntil(caches.keys()
