@@ -32,15 +32,15 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
   padding:2px 9px;font-size:11px;font-weight:700}
 .dots{display:flex;gap:3px;opacity:.75}
 .dots i{width:5px;height:5px;border-radius:50%;background:#fff;display:block}
-.tools{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
+.tools{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}
 .tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);border-radius:12px;
-  padding:7px 2px;min-height:54px;color:#fff;font-size:10.5px;font-weight:600}
+  padding:7px 1px;min-height:54px;color:#fff;font-size:9.5px;font-weight:600}
 .tool:active{background:rgba(255,255,255,.26)}
 .back{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;
   font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;line-height:1}
 .back[hidden]{display:none}
-.tool svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tool svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
 /* ---------- layout ---------- */
 .wrap{padding:10px 10px 0;max-width:840px;margin:0 auto}
@@ -228,9 +228,20 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
 .actrow button{flex:1;height:46px;border-radius:12px;font-weight:800;font-size:14px}
 .actrow .pri{background:var(--blue);color:#fff}
 .actrow .sec{background:#eef4fd;border:1px solid #d3e0f2;color:var(--blue)}
+.drow{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;
+  padding:11px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(20,30,50,.05)}
+.drow .dl{flex:1;min-width:0}
+.drow .dl b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drow .dl span{font-size:11.5px;color:var(--ink3)}
+.drow .dv{font-size:17px;font-weight:800;color:#8e1f2a;direction:ltr;font-variant-numeric:tabular-nums}
+.drow .paybtn{height:38px;padding:0 12px;border-radius:10px;background:var(--blue);color:#fff;font-weight:700;font-size:12.5px;flex:none}
+.sumrow{display:flex;justify-content:space-between;align-items:baseline;padding:6px 0}
+.sumrow span{color:var(--ink2);font-size:13px}
+.sumrow b{font-size:22px;font-weight:800;direction:ltr;color:#8e1f2a;font-variant-numeric:tabular-nums}
 @media (min-width:900px){
   body{font-size:15px}
-  .tools{grid-template-columns:repeat(6,minmax(0,120px));justify-content:center}
+  .tools{grid-template-columns:repeat(7,minmax(0,110px));justify-content:center}
+  .tool{font-size:11px}
   .lbody{grid-template-columns:auto 1fr 1fr 90px}
   .tot{display:grid;grid-template-columns:1fr 1fr}
   .tot .pair{grid-template-columns:1fr 1fr}
@@ -261,6 +272,7 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
     <button class="tool" id="tb-new" title="فاتورة جديدة"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.5 11h11L21 7H6"/></svg>جديدة</button>
     <button class="tool" id="tb-cust" title="العملاء"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2"/><path d="M17 11.5a2.8 2.8 0 100-5.6"/><path d="M16 20c0-2.4 1.3-3.9 3.5-4.2"/></svg>العملاء</button>
     <button class="tool" id="tb-paid" title="المدفوع"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg>الدفع</button>
+    <button class="tool" id="tb-debts" title="المديونيات"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/><path d="M15 16l3 3"/></svg>مديونيات</button>
     <button class="tool" id="tb-local" title="المحفوظة"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>المحفوظة</button>
     <button class="tool" id="tb-print" title="طباعة"><svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 16h10v4H7z"/></svg>طباعة</button>
   </div>
@@ -333,6 +345,12 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
     </div>
   </div>
   <div id="cust-list"></div>
+</div>
+
+<div class="wrap" id="sc-debts" hidden>
+  <div class="card" id="debt-sum"></div>
+  <div class="banner">الدفعات اللي بتتسجل هنا <b>محلية بس</b> — مش بتتحصّل من حساب العميل في المحل.</div>
+  <div id="debt-list"></div>
 </div>
 
 <div class="wrap" id="sc-customer" hidden>
@@ -760,6 +778,11 @@ function wire(){
     };
   });
   $('#btn-new-cust').onclick=newCustSheet;
+  $('#tb-debts').onclick=function(){ go('debts'); };
+  $('#debt-list').addEventListener('click',function(e){
+    var b=e.target.closest('[data-pay-cid]');
+    if(b){ var c=custById(b.getAttribute('data-pay-cid')); if(c) paySheet(c); return; }
+  });
   $('#tb-local').onclick=localSheet;
   $('#tb-new').onclick=function(){newInvoice();toast('فاتورة جديدة');};
   $('#tb-print').onclick=preview;
@@ -814,11 +837,14 @@ function go(screen,id){
   $('#sc-sale').hidden = screen!=='sale';
   $('#sc-customers').hidden = screen!=='customers';
   $('#sc-customer').hidden = screen!=='customer';
+  $('#sc-debts').hidden = screen!=='debts';
   $('#actions').style.display = screen==='sale' ? '' : 'none';
   $('#back').hidden = screen==='sale';
-  $('#h1').textContent = screen==='sale' ? 'عمليات البيع' : (screen==='customers' ? 'العملاء' : 'حساب العميل');
+  var titles={sale:'عمليات البيع',customers:'العملاء',customer:'حساب العميل',debts:'المديونيات'};
+  $('#h1').textContent = titles[screen]||'عمليات البيع';
   if(screen==='customers') renderCustomers();
   if(screen==='customer') renderCustomer(ST.viewCust);
+  if(screen==='debts') renderDebts();
   window.scrollTo(0,0);
 }
 function renderCustomers(){
@@ -852,7 +878,8 @@ function renderCustomer(id){
     '<div class="hrow2"><span>الرصيد عليه</span><b class="bigbal '+(bal>0?'neg':(bal<0?'pos':''))+'">'+fmt(bal)+'</b></div>'+
     (over?'<div class="banner" style="margin:10px 0 0">الرصيد فوق حد الأجل ('+fmt(lim)+').</div>':'')+
     '<div class="actrow"><button class="pri" id="btn-sell">بيع له</button>'+
-      '<button class="sec" id="btn-statement">كشف الحساب</button></div>';
+      '<button class="sec" id="btn-pay">دفع</button></div>'+
+    '<div class="actrow"><button class="sec" id="btn-statement">كشف الحساب</button></div>';
   var ops=custSales(id).map(function(x){return {t:'sale',at:x.at,no:x.no,amt:num(x.total),test:x.test};})
     .concat(custPays(id).map(function(x){return {t:'pay',at:x.at,amt:num(x.amount)};}))
     .sort(function(a,b){ return String(b.at||'').localeCompare(String(a.at||'')); });
@@ -868,8 +895,52 @@ function renderCustomer(id){
         : '<div class="op pay"><span>دفعة</span><span class="d">'+d+'</span><b>-'+fmt(o.amt)+'</b></div>';
     }).join('') : '<div class="empty" style="margin-top:10px">مفيش حركات على العميل ده</div>');
   $('#btn-sell').onclick=function(){ ST.custId=id; renderCust(); go('sale'); };
+  $('#btn-pay').onclick=function(){ paySheet(c); };
   $('#btn-statement').onclick=function(){ window.scrollTo(0,document.body.scrollHeight); };
   $('#btn-limit').onclick=function(){ limitSheet(c); };
+}
+function debtors(){
+  return allCustomers().map(function(c){ return {c:c, bal:custBalance(c.id)}; })
+    .filter(function(x){ return x.bal>0.009; })
+    .sort(function(a,b){ return b.bal-a.bal; });
+}
+function renderDebts(){
+  var list=debtors(), sum=list.reduce(function(a,x){return a+x.bal;},0);
+  $('#debt-sum').innerHTML='<div class="sumrow"><span>إجمالي المديونيات</span><b>'+fmt(sum)+'</b></div>'+
+    '<div class="sumrow"><span>عدد العملاء اللي عليهم فلوس</span><b style="font-size:16px;color:var(--ink)">'+list.length+'</b></div>';
+  $('#debt-list').innerHTML = list.length ? list.map(function(x){
+    return '<div class="drow"><div class="dl"><b>'+esc(x.c.name)+(x.c.test?' · تجريبي':'')+'</b>'+
+      '<span>'+esc(x.c.phone||'—')+' · '+(x.c.kind==='wholesale'?'جملة':'قطاعي')+'</span></div>'+
+      '<div class="dv">'+fmt(x.bal)+'</div>'+
+      '<button class="paybtn" data-pay-cid="'+esc(x.c.id)+'">دفع</button></div>';
+  }).join('') : '<div class="empty">مفيش مديونيات — كل العملاء مسددين</div>';
+}
+function paySheet(c){
+  var bal=custBalance(c.id);
+  openSheet('تحصيل من '+c.name,
+    '<div class="banner" style="margin:0 0 10px">الدفعة دي <b>محلية بس</b> — مش بتتحصّل من حساب العميل في المحل.</div>'+
+    '<div class="sumrow" style="padding-top:0"><span>الرصيد عليه</span><b style="font-size:19px">'+fmt(bal)+'</b></div>'+
+    '<input type="text" id="pv" class="num" inputmode="decimal" value="'+r2(bal)+'" placeholder="المبلغ">'+
+    '<div class="filters" style="margin-top:0"><button class="fchip" data-pv="all">الكل</button>'+
+      '<button class="fchip" data-pv="half">النص</button><button class="fchip" data-pv="clear">مسح</button></div>',
+    '<button class="pri" id="psave">حفظ محلي</button><button class="sec" id="px">إلغاء</button>');
+  $('#px').onclick=closeSheet;
+  $$('[data-pv]').forEach(function(b){
+    b.onclick=function(){
+      var k=b.getAttribute('data-pv'), v=k==='all'?bal:(k==='half'?r2(bal/2):0);
+      $('#pv').value=v;
+    };
+  });
+  $('#psave').onclick=function(){
+    var v=num($('#pv').value);
+    if(!(v>0)){ toast('اكتب مبلغ أكبر من صفر',1); return; }
+    var l=local(); l.payments=l.payments||[];
+    l.payments.push({id:'lp'+Date.now().toString(36),customerId:c.id,amount:r2(v),at:new Date().toISOString(),test:true});
+    saveLocal(l); closeSheet(); toast('اتسجلت دفعة محلية — مش في المحل');
+    if(ST.screen==='debts') renderDebts();
+    if(ST.screen==='customer') renderCustomer(c.id);
+    if(ST.screen==='customers') renderCustomers();
+  };
 }
 function limitSheet(c){
   openSheet('حد الأجل — '+c.name,
