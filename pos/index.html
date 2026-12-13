@@ -30,8 +30,8 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
 .toprow h1{margin:0;font-size:17px;font-weight:800;letter-spacing:.2px;flex:1;text-align:center}
 .tag{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:20px;
   padding:2px 9px;font-size:11px;font-weight:700}
-.dots{display:flex;gap:3px;opacity:.75}
-.dots i{width:5px;height:5px;border-radius:50%;background:#fff;display:block}
+.dots{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;
+  font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:0;padding-bottom:6px}
 .tools{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}
 .tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);border-radius:12px;
@@ -265,7 +265,7 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
     <button class="back" id="back" hidden>‹</button>
     <span class="tag">تجريبي</span>
     <h1 id="h1">عمليات البيع</h1>
-    <span class="dots"><i></i><i></i><i></i></span>
+    <button class="dots" id="menu" title="المزيد">⋯</button>
   </div>
   <div class="tools">
     <button class="tool" id="tb-items" title="الأصناف"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>الأصناف</button>
@@ -345,6 +345,21 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
     </div>
   </div>
   <div id="cust-list"></div>
+</div>
+
+<div class="wrap" id="sc-team" hidden>
+  <div class="banner">إضافة أو حذف مندوب أو تغيير كود المحل <b>من البرنامج الأساسي</b> — هنا للعرض بس.</div>
+  <div class="card" id="team-list"></div>
+</div>
+
+<div class="wrap" id="sc-replog" hidden>
+  <div class="card" id="replog-head"></div>
+  <div class="card" id="replog-list"></div>
+</div>
+
+<div class="wrap" id="sc-assign" hidden>
+  <div class="banner">نقل عميل من مندوب لمندوب <b>من البرنامج الأساسي</b> — هنا للعرض بس.</div>
+  <div id="assign-list"></div>
 </div>
 
 <div class="wrap" id="sc-reports" hidden>
@@ -843,6 +858,7 @@ function wire(){
   $('#tb-print').onclick=preview;
   $('#btn-preview').onclick=preview;
   $('#tb-reports').onclick=function(){ go('reports'); };
+  $('#menu').onclick=menuSheet;
 
   $('#t-paid').addEventListener('input',function(){ST.paid=num(this.value);recalc();});
   $('#t-paid').addEventListener('focus',function(){this.select();});
@@ -895,15 +911,21 @@ function go(screen,id){
   $('#sc-debts').hidden = screen!=='debts';
   $('#sc-store').hidden = screen!=='store';
   $('#sc-reports').hidden = screen!=='reports';
+  $('#sc-team').hidden = screen!=='team';
+  $('#sc-replog').hidden = screen!=='replog';
+  $('#sc-assign').hidden = screen!=='assign';
   $('#actions').style.display = screen==='sale' ? '' : 'none';
   $('#back').hidden = screen==='sale';
-  var titles={sale:'عمليات البيع',customers:'العملاء',customer:'حساب العميل',debts:'المديونيات',store:'المخزن',reports:'التقارير'};
+  var titles={sale:'عمليات البيع',customers:'العملاء',customer:'حساب العميل',debts:'المديونيات',store:'المخزن',reports:'التقارير',team:'الفريق والمناديب',replog:'سجل مبيعات مندوب',assign:'عملاء المناديب'};
   $('#h1').textContent = titles[screen]||'عمليات البيع';
   if(screen==='customers') renderCustomers();
   if(screen==='customer') renderCustomer(ST.viewCust);
   if(screen==='debts') renderDebts();
   if(screen==='store') renderStore();
   if(screen==='reports') renderReports();
+  if(screen==='team') renderTeam();
+  if(screen==='replog') renderRepLog(ST2.repUid||'');
+  if(screen==='assign') renderAssign();
   window.scrollTo(0,0);
 }
 function renderCustomers(){
@@ -957,6 +979,78 @@ function renderCustomer(id){
   $('#btn-pay').onclick=function(){ paySheet(c); };
   $('#btn-statement').onclick=function(){ window.scrollTo(0,document.body.scrollHeight); };
   $('#btn-limit').onclick=function(){ limitSheet(c); };
+}
+var ST2={repUid:''};
+function repsList(){
+  var map={}, owners={};
+  DATA.members.forEach(function(m){
+    var id=m.uid||m.id;
+    if(m.role==='rep') map[id]={uid:id,name:m.name||m.email||'مندوب',email:m.email||''};
+    else owners[id]=1;
+  });
+  DATA.sales.forEach(function(s){
+    if(s.repUid && !map[s.repUid] && !owners[s.repUid]) map[s.repUid]={uid:s.repUid,name:s.rep||'مندوب',email:''};
+  });
+  return Object.keys(map).map(function(k){return map[k];});
+}
+function salesOfRep(uid){ return DATA.sales.filter(function(s){ return (s.repUid||'')===uid; }); }
+function renderTeam(){
+  var owners=DATA.members.filter(function(m){return m.role!=='rep';});
+  var reps=repsList();
+  var h='<h2>صاحب المحل</h2>';
+  h+= owners.length? owners.map(function(m){
+      return '<div class="op"><span>'+esc(m.name||m.email||'—')+'</span><span class="d">'+esc(m.email||'')+'</span><b class="badge own">صاحب المحل</b></div>';
+    }).join('') : '<div class="op"><span>—</span></div>';
+  h+='<h2 style="margin-top:14px">المناديب ('+reps.length+')</h2>';
+  h+= reps.length? reps.map(function(r){
+      var sl=salesOfRep(r.uid), tot=sl.reduce(function(a,s){return a+num(s.total);},0);
+      var custs=DATA.customers.filter(function(c){return (c.repUid||'')===r.uid;}).length;
+      return '<div class="op"><span>'+esc(r.name)+'</span><span class="d">'+custs+' عميل · '+sl.length+' فاتورة</span><b>'+fmt(tot)+'</b></div>';
+    }).join('') : '<div class="empty" style="margin-top:6px">مفيش مناديب في المحل ده</div>';
+  var shared=DATA.customers.filter(function(c){return !c.repUid;}).length;
+  h+='<div class="hrow2" style="margin-top:12px"><span>عملاء مشتركين (من غير مندوب)</span><b>'+shared+'</b></div>';
+  $('#team-list').innerHTML=h;
+}
+function renderRepLog(uid){
+  var reps=repsList();
+  $('#replog-head').innerHTML='<h2>اختار المندوب</h2>'+
+    (reps.length? reps.map(function(r){
+      return '<button class="pick" data-rep="'+esc(r.uid)+'" style="'+(r.uid===uid?'background:#eef4fd':'')+'">'+
+        '<span>'+esc(r.name)+'</span><small>'+salesOfRep(r.uid).length+' فاتورة</small></button>';
+    }).join('') : '<div class="pick">مفيش مناديب</div>');
+  $$('[data-rep]').forEach(function(b){
+    b.onclick=function(){ ST2.repUid=b.getAttribute('data-rep'); renderRepLog(ST2.repUid); window.scrollTo(0,0); };
+  });
+  if(!uid){ $('#replog-list').innerHTML='<div class="empty">اختار مندوب من فوق عشان تشوف مبيعاته</div>'; return; }
+  var r=reps.filter(function(x){return x.uid===uid;})[0]||{name:'مندوب'};
+  var list=salesOfRep(uid).slice().sort(function(a,b){return String(b.at||'').localeCompare(String(a.at||''));});
+  var tot=list.reduce(function(a,s){return a+num(s.total);},0);
+  var paid=list.reduce(function(a,s){return a+num(s.paid);},0);
+  $('#replog-list').innerHTML='<h2>مبيعات '+esc(r.name)+'</h2>'+
+    '<div class="sumrow"><span>الإجمالي</span><b style="color:#12325c">'+fmt(tot)+'</b></div>'+
+    '<div class="hrow2"><span>مدفوع</span><b class="pos">'+fmt(paid)+'</b></div>'+
+    '<div class="hrow2"><span>باقي</span><b class="neg">'+fmt(r2(tot-paid))+'</b></div>'+
+    (list.length? list.map(function(s){
+      var d=String(s.at||'').slice(0,10).split('-').reverse().join('/');
+      return '<div class="op"><span>فاتورة #'+esc(s.no||'')+' · '+esc(nameOf(s.customerId)||'—')+'</span>'+
+        '<span class="d">'+d+'</span><b>'+fmt(s.total)+'</b></div>';
+    }).join('') : '<div class="empty" style="margin-top:6px">مفيش فواتير للمندوب ده</div>');
+}
+function renderAssign(){
+  var reps=repsList();
+  var h=reps.map(function(r){
+    var cs=DATA.customers.filter(function(c){return (c.repUid||'')===r.uid;});
+    return '<div class="card"><h2>'+esc(r.name)+' · '+cs.length+' عميل</h2>'+
+      (cs.length? cs.map(function(c){
+        return '<div class="op"><span>'+esc(c.name)+'</span><span class="d">'+fmt(custBalance(c.id))+'</span><b class="badge">'+esc(c.phone||'—')+'</b></div>';
+      }).join('') : '<div class="empty" style="margin-top:6px">مفيش عملاء على المندوب ده</div>')+'</div>';
+  }).join('');
+  var shared=DATA.customers.filter(function(c){return !c.repUid;});
+  h+='<div class="card"><h2>مشترك · '+shared.length+' عميل</h2>'+
+    (shared.length? shared.map(function(c){
+      return '<div class="op"><span>'+esc(c.name)+'</span><span class="d">'+fmt(custBalance(c.id))+'</span><b class="badge">'+esc(c.phone||'—')+'</b></div>';
+    }).join('') : '<div class="empty" style="margin-top:6px">مفيش</div>')+'</div>';
+  $('#assign-list').innerHTML=h||'<div class="empty">مفيش مناديب</div>';
 }
 var REP={range:'today'};
 function repFilter(list){
@@ -1137,6 +1231,67 @@ function limitSheet(c){
     l.limits=l.limits||{}; l.limits[c.id]=v; saveLocal(l);
     closeSheet(); renderCustomer(c.id); toast('حد الأجل اتظبط محليًا بس');
   };
+}
+function backupSheet(){
+  var l=local();
+  var payload={at:new Date().toISOString(),shop:DATA.shop,user:DATA.user,data:l};
+  var json=JSON.stringify(payload,null,1);
+  openSheet('النسخ الاحتياطي (محلي)',
+    '<div class="banner" style="margin:0 0 10px">النسخة دي من <b>بيانات النسخة التجريبية على الجهاز</b> بس — مش من بيانات المحل.</div>'+
+    '<div class="sumrow"><span>فواتير محلية</span><b style="font-size:16px;color:var(--ink)">'+l.invoices.length+'</b></div>'+
+    '<div class="sumrow"><span>عملاء تجريبيين</span><b style="font-size:16px;color:var(--ink)">'+(l.customers||[]).length+'</b></div>'+
+    '<div class="sumrow"><span>أصناف تجريبية</span><b style="font-size:16px;color:var(--ink)">'+(l.products||[]).length+'</b></div>'+
+    '<textarea id="bk-json" style="width:100%;height:150px;margin-top:8px;border:1px solid #c3cddb;border-radius:10px;padding:8px;font-size:12px;direction:ltr">'+esc(json)+'</textarea>',
+    '<button class="pri" id="bk-dl">تنزيل ملف</button><button class="sec" id="bk-restore">استرجاع</button><button class="sec" id="bk-x">قفل</button>');
+  $('#bk-x').onclick=closeSheet;
+  $('#bk-dl').onclick=function(){
+    try{
+      var blob=new Blob([json],{type:'application/json'});
+      var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+      a.download='pos-test-backup-'+new Date().toISOString().slice(0,10)+'.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('اتنزل ملف النسخة التجريبية');
+    }catch(e){ toast('التنزيل مش متاح هنا',1); }
+  };
+  $('#bk-restore').onclick=function(){
+    var t=$('#bk-json').value;
+    try{
+      var j=JSON.parse(t); var d=j.data||j;
+      if(!d || (!d.invoices && !d.customers && !d.products)) throw new Error('bad');
+      saveLocal(d); closeSheet(); toast('اتسترجع محليًا بس');
+      if(ST.screen!=='sale') go(ST.screen);
+    }catch(e){ toast('النص ده مش نسخة صحيحة',1); }
+  };
+}
+function settingsSheet(){
+  openSheet('الإعدادات',
+    '<div class="hrow2"><span>المحل</span><b class="txt">'+esc(DATA.shop||'—')+'</b></div>'+
+    '<div class="hrow2"><span>الحساب</span><b class="txt">'+esc(DATA.user||'مش داخل')+'</b></div>'+
+    '<div class="hrow2"><span>مصدر البيانات</span><b class="txt">'+(DATA.live?'حقيقي (قراءة فقط)':'تجريبي')+'</b></div>'+
+    '<div class="hrow2"><span>الأصناف / العملاء / الفواتير</span><b>'+DATA.products.length+' / '+DATA.customers.length+' / '+DATA.sales.length+'</b></div>'+
+    '<div class="hrow2"><span>اسم المحل وتليفونه</span><b class="txt">من البرنامج الأساسي</b></div>'+
+    '<div class="banner" style="margin:10px 0 0">إعدادات المحل (الاسم، التليفون، الطابعة، المقاس) بتتغيّر من البرنامج الأساسي — هنا للعرض بس.</div>',
+    '<button class="sec" id="st-x">قفل</button>');
+  $('#st-x').onclick=closeSheet;
+}
+function menuSheet(){
+  openSheet('المزيد',
+    '<button class="pick" data-go="team"><span>الفريق والمناديب</span><small>قراءة</small></button>'+
+    '<button class="pick" data-go="replog"><span>سجل مبيعات مندوب</span><small>قراءة</small></button>'+
+    '<button class="pick" data-go="assign"><span>عملاء المناديب</span><small>قراءة</small></button>'+
+    '<button class="pick" data-go="backup"><span>النسخ الاحتياطي</span><small>محلي</small></button>'+
+    '<button class="pick" data-go="settings"><span>الإعدادات</span><small></small></button>',
+    '<button class="sec" id="mnx">قفل</button>');
+  $('#mnx').onclick=closeSheet;
+  $$('[data-go]').forEach(function(b){
+    b.onclick=function(){
+      var t=b.getAttribute('data-go');
+      closeSheet();
+      if(t==='backup') backupSheet();
+      else if(t==='settings') settingsSheet();
+      else go(t);
+    };
+  });
 }
 function newCustSheet(){
   openSheet('عميل جديد (تجريبي)',
