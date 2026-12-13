@@ -98,7 +98,8 @@
         '<div class="actions"><button class="primary" data-sync="enterremembered">ادخل المحل</button></div>' +
         '<div class="sh-sep" style="margin:16px 0"></div>';
     }
-    out += '<p class="note" style="margin:0 0 12px">لو انت صاحب المحل: أنشئ محل جديد، وهيطلع لك كود تبعته للمناديب. لو انت مندوب: اكتب الكود اللي صاحب المحل بعته لك.</p>';
+    if(S.err && S.err.indexOf('مش مربوط') >= 0) out += '<p class="err" style="margin:0 0 10px">' + esc(S.err) + '</p>';
+    out += '<p class="note" style="margin:0 0 12px">لو انت صاحب المحل: أنشئ محل جديد، وهيطلع لك كود تبعته للمناديب. لو انت مندوب: اكتب الكود اللي صاحب المحل بعته لك — مرة واحدة بس، وبعد كده الدخول بالإيميل والباسورد.</p>';
     out += '<label class="field"><span>اسم المحل (لو بتنشئ محل جديد)</span><input type="text" id="sx-shop" value="' + esc(db.shop && db.shop.name ? db.shop.name : '') + '" placeholder="اسم المحل"></label>';
     out += '<div class="actions"><button class="primary" data-sync="createshop"' + (S.busy ? ' disabled' : '') + '>أنشئ محل جديد</button></div>';
     out += '<div class="sh-sep" style="margin:16px 0"></div>';
@@ -358,6 +359,7 @@
         S.shopId = shopId; S.code = code; S.busy = false;
         saveShopId(shopId);
         remember(S.user.uid, shopId, code, S.member.name, 'owner');
+        setBinding(shopId, code);
         if(name && (!db.shop || !db.shop.name)){ db.shop.name = name; saveDB(); }
         startSync(); r();
       })
@@ -380,6 +382,7 @@
           S.shopId = shopId; S.code = code; S.busy = false;
           saveShopId(shopId);
           remember(S.user.uid, shopId, code, S.member.name, 'rep');
+          setBinding(shopId, code);
           startSync(); r();
         });
     }).catch(function(e){
@@ -387,6 +390,29 @@
       S.err = (e && e.message === 'bad-code') ? 'الكود ده مش موجود. اتأكد منه مع صاحب المحل.' : arErr(e);
       r();
     });
+  }
+
+  /* ربط الحساب بالمحل بيتحفظ في بروفايل الحساب نفسه (سيرفر)، مش على الجهاز بس،
+     عشان لو خرج ورجع من أي موبايل يدخل بالإيميل والباسورد من غير كود المحل. */
+  function bindingOf(user){
+    try{
+      var u = String((user && user.photoURL) || '');
+      if(u.indexOf('shop:v1:') !== 0) return null;
+      var rest = u.slice(8).split(':');
+      if(rest.length < 2 || !rest[0]) return null;
+      return {shopId:rest[0], code:rest[1] || ''};
+    }catch(e){ return null; }
+  }
+  function setBinding(shopId, code){
+    if(!S.user || !S.user.updateProfile || !shopId) return Promise.resolve();
+    return S.user.updateProfile({photoURL:'shop:v1:' + shopId + ':' + (code || '')}).catch(function(){});
+  }
+  function clearBinding(){
+    if(!S.user || !S.user.updateProfile) return Promise.resolve();
+    return S.user.updateProfile({photoURL:null}).catch(function(){});
+  }
+  function backToJoin(msg){
+    S.member = null; S.shopId = ''; S.view = 'join'; S.err = msg || ''; r();
   }
 
   function enterShop(shopId, data, fallback){
@@ -425,16 +451,29 @@
         });
       return;
     }
-    store.collectionGroup('members').where('uid', '==', uid).limit(5).get().then(function(qs){
-      if(qs.empty){ S.member = null; S.shopId = ''; S.view = 'join'; r(); return; }
-      var d = qs.docs[0];
-      enterShop(d.ref.parent.parent.id, d.data() || {}, null);
-    }).catch(function(e){
-      /* أول مرة على الجهاز: مفيش محل محفوظ، فشاشة المحل عادي من غير رسالة خطأ */
-      var c = (e && e.code) || '';
-      S.err = c.indexOf('permission-denied') >= 0 ? '' : arErr(e);
-      S.view = 'join'; r();
-    });
+    /* مفيش محل محفوظ على الجهاز: نشوف الربط المحفوظ في حساب المستخدم نفسه */
+    var bind = bindingOf(S.user);
+    if(bind && bind.shopId){
+      store.collection('shops').doc(bind.shopId).collection('members').doc(uid).get()
+        .then(function(d){
+          if(d.exists){ enterShop(bind.shopId, d.data() || {}, bind); return; }
+          /* العضو اتشال من المحل: نمسح الربط ونرجعه للكود */
+          clearBinding(); forget(uid);
+          backToJoin('حسابك مش مربوط بمحل دلوقتي. لو انت مندوب اطلب كود المحل من صاحب المحل.');
+        })
+        .catch(function(e){
+          var c = (e && e.code) || '';
+          if(c.indexOf('permission-denied') >= 0){
+            clearBinding(); forget(uid);
+            backToJoin('حسابك مش مربوط بمحل دلوقتي. لو انت مندوب اطلب كود المحل من صاحب المحل.');
+            return;
+          }
+          /* النت قطع: ندخل بالمحل المربوط، والتزامن هيرجع لوحده */
+          enterShop(bind.shopId, null, bind);
+        });
+      return;
+    }
+    backToJoin('');
   }
 
   auth.onAuthStateChanged(function(u){
