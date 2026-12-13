@@ -197,9 +197,9 @@ canvas.receiptprev{width:100%;max-width:300px;border:1px solid var(--hair);borde
   <p class="fact" id="fact"></p>
   <p class="intro">المخزن والعملاء والحسابات في مكان واحد. اختار من التبويبات، وكل حركة بتتسجل على طول.</p>
   <nav id="nav" aria-label="أقسام البرنامج">
-    <button data-screen="store">المخزن</button>
-    <button data-screen="customers">العملاء</button>
     <button data-screen="sale">بيع</button>
+    <button data-screen="customers">العملاء</button>
+    <button data-screen="store">المخزن</button>
     <button data-screen="accounts">الحسابات</button>
     <button data-screen="reports">تقارير</button>
     <button data-screen="assign" class="owner-tab">توزيع</button>
@@ -436,7 +436,7 @@ function chipId(act, val, id, label, on){
    ========================================================================= */
 var ui = {
   screen:'store', storeQuery:'', editing:null, deleting:null, customerQuery:'', openCustomer:null,
-  paying:null, saleCustomer:null, saleQuery:'', cart:{}, cartC:{}, showBackup:false, restoring:false,
+  paying:null, saleCustomer:null, saleQuery:'', custQuery:'', cart:{}, cartC:{}, showBackup:false, restoring:false,
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
   storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}, repDate:'', repMode:'day',
@@ -1029,16 +1029,20 @@ function viewSale(){
   out += '<div class="tools" style="margin:0 0 2px"><div class="chips">' +
     chip('sale-mode','retail','بيع عادي', !ws) + chip('sale-mode','ws','بيع جملة', ws) + '</div></div>';
   out += '<h2>العميل</h2>';
+  out += '<label class="field"><span>اكتب اسم العميل</span><input type="search" data-act="cust-query" value="' + esc(ui.custQuery || '') + '" placeholder="اسم العميل أو التليفون" autocomplete="off"></label>';
   if(c){
     out += '<div class="pick"><b>' + esc(c.name) + '</b><span>عليه ' + money(Math.max(0,balance(c.id))) +
       (limitOf(c) > 0 ? ' · حد الأجل ' + money(limitOf(c)) : '') + '</span>' +
+      '<button class="ghost" data-act="clear-customer">مسح</button>' +
       '<button class="ghost" data-act="change-customer">تغيير</button></div>';
-  } else if(!ui.pickingCustomer && !ui.creatingCustomer){
+  } else if(!ui.pickingCustomer && !ui.creatingCustomer && !String(ui.custQuery || '').trim()){
     out += '<p class="empty">اختار العميل اللي بيشتري الأول.</p>';
   }
   if(ui.creatingCustomer) out += customerForm();
   if(!c || ui.pickingCustomer){
     var pickable = db.customers.filter(function(x){ return canSeeCustomer(x) && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); });
+    var cq = String(ui.custQuery || '').trim();
+    if(cq) pickable = pickable.filter(function(x){ return matches(String(x.name || '') + ' ' + String(x.phone || ''), cq); }).slice(0, 8);
     if(pickable.length){
       out += '<div>';
       pickable.forEach(function(x){
@@ -1047,8 +1051,8 @@ function viewSale(){
           '<span class="val">' + money(Math.max(0,balance(x.id))) + '</span></button>';
       });
       out += '</div>';
-    } else out += '<p class="empty">' + (ws ? 'لسه مفيش عملاء جملة. صاحب المحل هو اللي بيضيفهم من العملاء.' : 'لسه مفيش عملاء مسجلين.') + '</p>';
-    if(!ws || amOwner()) out += '<div class="actions"><button class="ghost" data-act="new-customer-sale">' + (ws ? 'إضافة عميل جملة' : 'إضافة عميل جديد') + '</button></div>';
+    } else out += '<p class="empty">' + (cq ? 'مفيش عميل بالاسم ده.' : (ws ? 'لسه مفيش عملاء جملة. صاحب المحل هو اللي بيضيفهم من العملاء.' : 'لسه مفيش عملاء مسجلين.')) + '</p>';
+    if(!cq && (!ws || amOwner())) out += '<div class="actions"><button class="ghost" data-act="new-customer-sale">' + (ws ? 'إضافة عميل جملة' : 'إضافة عميل جديد') + '</button></div>';
   }
 
   out += '<h2>الأصناف</h2>';
@@ -2035,7 +2039,7 @@ document.addEventListener('click', function(ev){
   else if(act === 'supply-unit'){ ui.supply = ui.supply || {}; ui.supply.unit = el.getAttribute('data-val') || 'single'; render(); }
   else if(act === 'sale-mode'){
     var mWs = el.getAttribute('data-val') === 'ws';
-    if(mWs !== !!ui.wsMode){ ui.wsMode = mWs; ui.cart = {}; ui.cartC = {}; ui.saleCustomer = null; ui.pickingCustomer = false; ui.done = null; ui.salePaid = null; }
+    if(mWs !== !!ui.wsMode){ ui.wsMode = mWs; ui.cart = {}; ui.cartC = {}; ui.saleCustomer = null; ui.custQuery = ''; ui.pickingCustomer = false; ui.done = null; ui.salePaid = null; }
     render();
   }
   else if(act === 'cust-kind'){ ui.custKind = el.getAttribute('data-val') || 'retail'; ui.openCustomer = null; ui.creatingCustomer = false; render(); }
@@ -2132,7 +2136,8 @@ document.addEventListener('click', function(ev){
     db.customers = db.customers.filter(function(c){ return c.id !== id; });
     ui.openCustomer = null; saveDB(); render();
   }
-  else if(act === 'pick-customer'){ ui.saleCustomer = id; ui.pickingCustomer = false; ui.salePaid = null; render(); }
+  else if(act === 'pick-customer'){ ui.saleCustomer = id; ui.pickingCustomer = false; ui.custQuery = ''; ui.salePaid = null; render(); }
+  else if(act === 'clear-customer'){ ui.saleCustomer = null; ui.custQuery = ''; ui.pickingCustomer = false; ui.salePaid = null; render(); }
   else if(act === 'change-customer'){ ui.pickingCustomer = true; render(); }
   else if(act === 'cart-plus'){ var pp = db.products.filter(function(p){ return p.id === id; })[0];
     if(!pp) return;
@@ -2252,6 +2257,7 @@ document.addEventListener('input', function(ev){
   if(act === 'store-query'){ ui.storeQuery = el.value; var pos = el.selectionStart; app.innerHTML = viewStore(); var again = app.querySelector('[data-act="store-query"]'); if(again){ again.focus(); again.setSelectionRange(pos,pos); } }
   else if(act === 'customer-query'){ ui.customerQuery = el.value; var p2 = el.selectionStart; app.innerHTML = viewCustomers(); var a2 = app.querySelector('[data-act="customer-query"]'); if(a2){ a2.focus(); a2.setSelectionRange(p2,p2); } }
   else if(act === 'sale-query'){ ui.saleQuery = el.value; var p3 = el.selectionStart; app.innerHTML = viewSale(); var a3 = app.querySelector('[data-act="sale-query"]'); if(a3){ a3.focus(); a3.setSelectionRange(p3,p3); } }
+  else if(act === 'cust-query'){ ui.custQuery = el.value; ui.pickingCustomer = true; var p4 = el.selectionStart; app.innerHTML = viewSale(); var a4 = app.querySelector('[data-act="cust-query"]'); if(a4){ a4.focus(); a4.setSelectionRange(p4,p4); } }
   else if(act === 'sale-paid'){
     /* بنحدّث سطر الباقي بس من غير ما نعيد رسم الشاشة، عشان الخانة ما تفقدش مكانها تحت صباعه */
     ui.salePaid = Math.max(0, parseNum(el.value) || 0);
