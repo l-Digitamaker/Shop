@@ -32,7 +32,7 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
   padding:2px 9px;font-size:11px;font-weight:700}
 .dots{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;
   font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:0;padding-bottom:6px}
-.tools{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}
+.tools{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:10px}
 .tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);border-radius:12px;
   padding:7px 1px;min-height:54px;color:#fff;font-size:9.5px;font-weight:600}
@@ -66,6 +66,12 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
 .sug button:last-child{border-bottom:0}
 .sug button:active{background:#eef4fd}
 .sug small{color:var(--ink3);font-size:12px;flex:none;direction:ltr}
+.curcust{display:flex;align-items:center;gap:8px;background:#eef4fd;border:1px solid #c9dcf5;border-radius:12px;
+  padding:9px 12px;margin-top:8px;font-size:13px;color:var(--ink2)}
+.curcust[hidden]{display:none}
+.curcust b{color:var(--ink);font-size:14px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.curcust button{width:26px;height:26px;border-radius:8px;border:1px solid #c9dcf5;background:#fff;
+  color:var(--ink2);font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;flex:none}
 
 /* meta chips */
 .meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
@@ -240,7 +246,7 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
 .sumrow b{font-size:22px;font-weight:800;direction:ltr;color:#8e1f2a;font-variant-numeric:tabular-nums}
 @media (min-width:900px){
   body{font-size:15px}
-  .tools{grid-template-columns:repeat(7,minmax(0,110px));justify-content:center}
+  .tools{grid-template-columns:repeat(8,minmax(0,110px));justify-content:center}
   .tool{font-size:11px}
   .lbody{grid-template-columns:auto 1fr 1fr 90px}
   .tot{display:grid;grid-template-columns:1fr 1fr}
@@ -268,9 +274,10 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
     <button class="dots" id="menu" title="المزيد">⋯</button>
   </div>
   <div class="tools">
-    <button class="tool" id="tb-items" title="الأصناف"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>الأصناف</button>
-    <button class="tool" id="tb-new" title="فاتورة جديدة"><svg viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.5 11h11L21 7H6"/></svg>جديدة</button>
+    <button class="tool" id="tb-sale" title="بيع"><svg viewBox="0 0 24 24"><path d="M4 5h16l-1.6 10.2a2 2 0 01-2 1.8H8.4a2 2 0 01-2-1.7L4.7 4.2A1 1 0 003.7 3H2"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg>بيع</button>
     <button class="tool" id="tb-cust" title="العملاء"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2"/><path d="M17 11.5a2.8 2.8 0 100-5.6"/><path d="M16 20c0-2.4 1.3-3.9 3.5-4.2"/></svg>العملاء</button>
+    <button class="tool" id="tb-items" title="الأصناف"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg>الأصناف</button>
+    <button class="tool" id="tb-new" title="فاتورة جديدة"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>جديدة</button>
     <button class="tool" id="tb-reports" title="التقارير"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>تقارير</button>
     <button class="tool" id="tb-debts" title="المديونيات"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/><path d="M15 16l3 3"/></svg>مديونيات</button>
     <button class="tool" id="tb-local" title="المحفوظة"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>المحفوظة</button>
@@ -297,8 +304,19 @@ input:focus,select:focus{outline:2px solid #9dbbe2;outline-offset:-1px}
     <div class="sug" id="sug"></div>
   </div>
 
+  <div class="card">
+    <h2>العميل</h2>
+    <div class="scanrow">
+      <input type="text" id="csearch" placeholder="اكتب اسم العميل" autocomplete="off" inputmode="search">
+      <button class="scanbtn" id="btn-cust" title="كل العملاء">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      </button>
+    </div>
+    <div class="sug" id="csug"></div>
+    <div class="curcust" id="curcust" hidden><span>العميل الحالي</span><b id="cust-name">—</b><button id="cust-clear" title="مسح">✕</button></div>
+  </div>
+
   <div class="meta">
-    <button class="chip grow wide" id="btn-cust"><span>العميل</span><b id="cust-name">اختار عميل</b><span class="arw">▾</span></button>
     <span class="chip">فاتورة <b id="inv-no" class="num">1</b></span>
     <span class="chip">تاريخ <b id="date-label">—</b></span>
   </div>
@@ -560,7 +578,10 @@ function repName(uid){
   return m?(m.name||m.email||''):'';
 }
 function nameOf(id){var c=custById(id);return c?c.name:'';}
-function renderCust(){$('#cust-name').textContent=ST.custId?nameOf(ST.custId):'اختار عميل';}
+function renderCust(){
+  $('#cust-name').textContent=ST.custId?nameOf(ST.custId):'—';
+  $('#curcust').hidden=!ST.custId;
+}
 function renderLive(){
   $('#live-count').textContent=DATA.live?(DATA.sales.length+' فاتورة'):'مفيش';
   if(!DATA.sales.length){$('#live-rows').innerHTML='<div class="lr"><span style="color:var(--ink3)">مفيش فواتير للقراءة</span></div>';return;}
@@ -696,6 +717,33 @@ function itemsSheet(){
     };
   });
 }
+function custSuggest(q){
+  q=String(q||'').trim().toLowerCase();
+  var list=allCustomers();
+  if(q) list=list.filter(function(c){ return (String(c.name||'')+' '+String(c.phone||'')).toLowerCase().indexOf(q)>=0; });
+  return list.slice(0,8);
+}
+function renderCSug(q){
+  var box=$('#csug');
+  q=String(q||'').trim();
+  if(!q){ box.classList.remove('on'); box.innerHTML=''; return; }
+  var list=custSuggest(q);
+  box.innerHTML = list.length ? list.map(function(c){
+    return '<button data-cid="'+esc(c.id)+'"><span>'+esc(c.name)+'</span><small>'+
+      (c.kind==='wholesale'?'جملة':'قطاعي')+(c.phone?' · '+esc(c.phone):'')+'</small></button>';
+  }).join('') : '<button disabled><span>مفيش عميل بالاسم ده</span><small>كل العملاء ⟵</small></button>';
+  box.classList.add('on');
+  $$('#csug [data-cid]').forEach(function(b){
+    b.onclick=function(){ pickCustomer(b.getAttribute('data-cid')); };
+  });
+}
+function pickCustomer(id){
+  ST.custId=id||'';
+  ST.lines.forEach(function(l){ if(!l.edited){var p=prodOf(l.productId); if(p) l.price=priceFor(p,l.unit,wsMode());} });
+  var s=$('#csearch'); if(s) s.value='';
+  var b=$('#csug'); if(b){ b.classList.remove('on'); b.innerHTML=''; }
+  renderCust(); renderLines(); recalc();
+}
 function custSheet(){
   var rows=allCustomers().map(function(c){
     return '<button class="pick" data-cid="'+esc(c.id)+'"><span>'+esc(c.name)+'</span><small>'+
@@ -822,7 +870,13 @@ function wire(){
 
   $('#btn-add').onclick=function(){ if($('#bc').value.trim()){var l=suggestions($('#bc').value);if(l.length)addProduct(l[0]);else itemsSheet();} else itemsSheet(); };
   $('#tb-items').onclick=itemsSheet;
+  $('#tb-sale').onclick=function(){ go('sale'); };
   $('#btn-cust').onclick=custSheet;
+  $('#csearch').addEventListener('input',function(){ renderCSug(this.value); });
+  $('#csearch').addEventListener('keydown',function(e){
+    if(e.key==='Enter'){ e.preventDefault(); var b=$('#csug [data-cid]'); if(b) b.click(); }
+  });
+  $('#cust-clear').onclick=function(){ pickCustomer(''); };
   $('#tb-cust').onclick=function(){ go('customers'); };
   $('#back').onclick=function(){ go(ST.screen==='customer'?'customers':'sale'); };
   $('#cust-list').addEventListener('click',function(e){
