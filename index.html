@@ -489,10 +489,15 @@ function render(){
   _lastScreen = ui.screen; _lastPanel = pk;
   renderDebtsTab();
   /* المندوب مالوش دعوة بالمخزن: الشاشة والتاب بيتشالوا له */
+  var storeTab = nav.querySelector('[data-screen="store"]');
   if(!amOwner()){
     if(ui.screen === 'store' || ui.screen === 'team' || ui.screen === 'rep-log') ui.screen = 'sale';
     nav.classList.add('rep');
-  } else nav.classList.remove('rep');
+    if(storeTab) storeTab.style.display = 'none';
+  } else {
+    nav.classList.remove('rep');
+    if(storeTab) storeTab.style.display = '';
+  }
   document.getElementById('fact').textContent = qty(db.products.length) + ' ' + countWord(db.products.length,'صنف','صنفين','أصناف') + ' · ' +
     qty(db.customers.length) + ' ' + countWord(db.customers.length,'عميل','عميلين','عملاء');
   Array.prototype.forEach.call(nav.querySelectorAll('button'), function(b){
@@ -1080,14 +1085,14 @@ function sellerIndex(){
   var rows = {}, order = [];
   var members = (window.SYNC && window.SYNC.members) || [];
   var ownerName = '';
-  function row(k, name, role){
-    if(!rows[k]){ rows[k] = {key:k, name:name || 'من غير اسم', role:role || 'rep',
+  function row(k, name, role, email){
+    if(!rows[k]){ rows[k] = {key:k, name:name || 'من غير اسم', role:role || 'rep', email:email || '',
       count:0, total:0, cash:0, credit:0, last:''}; order.push(k); }
     return rows[k];
   }
   members.forEach(function(m){
-    if(m.role === 'owner'){ ownerName = m.name || ''; row('u:' + m.uid, m.name || 'صاحب المحل', 'owner'); }
-    else row('u:' + m.uid, m.name || m.email || 'مندوب', 'rep');
+    if(m.role === 'owner'){ ownerName = m.name || ''; row('u:' + m.uid, m.name || 'صاحب المحل', 'owner', m.email); }
+    else row('u:' + m.uid, m.name || m.email || 'مندوب', 'rep', m.email);
   });
   var byName = {};
   Object.keys(rows).forEach(function(k){ byName[rows[k].name] = k; });
@@ -1131,8 +1136,9 @@ function viewTeam(){
   list.forEach(function(r){
     out += '<button class="row" data-act="open-rep-log" data-id="' + esc(r.key) + '">' +
       '<span class="main"><span class="name">' + esc(r.name) +
-        (r.role === 'owner' ? ' <span class="d" style="color:var(--teal)">· صاحب المحل</span>' : '') + '</span>' +
-      '<span class="detail">' + (r.count ? qty(r.count) + ' فاتورة · نقدي ' + money(Math.round(r.cash*100)/100) +
+        (r.role === 'owner' && r.name !== 'صاحب المحل' ? ' <span class="d" style="color:var(--teal)">· صاحب المحل</span>' : '') + '</span>' +
+      '<span class="detail">' + (r.email ? esc(r.email) + ' · ' : '') +
+        (r.count ? qty(r.count) + ' فاتورة · نقدي ' + money(Math.round(r.cash*100)/100) +
         ' · آجل ' + money(Math.round(r.credit*100)/100) : 'لسه مفيش مبيعات') +
         (r.last ? ' · آخر حركة ' + shortDate(r.last) : '') + '</span></span>' +
       '<span class="val">' + money(Math.round(r.total*100)/100) + '</span></button>';
