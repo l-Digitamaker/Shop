@@ -431,7 +431,7 @@ function num(v){var n=parseFloat(String(v==null?'':v).replace(/[^\d.-]/g,''));re
 function r2(n){return Math.round((Number(n)||0)*100)/100;}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
-var DATA={products:[],customers:[],sales:[],moves:[],payments:[],members:[],shop:'',user:'',shopId:'',live:false};
+var DATA={products:[],customers:[],sales:[],moves:[],payments:[],members:[],shop:'',shopPhone:'',shopAddr:'',user:'',shopId:'',live:false};
 var ST={lines:[],custId:'',invNo:1,date:new Date().toISOString().slice(0,10),paid:0,disc:0,mode:'cash',sel:-1,
   screen:'sale',viewCust:'',custQ:'',custKind:''};
 
@@ -501,6 +501,8 @@ function boot(){
     ]).then(function(res){
       if(!(res[1]&&res[2])){ start(); return; }
       DATA.shop=(res[0]&&res[0].name)||'المحل';
+      DATA.shopPhone=(res[0]&&(res[0].phone||res[0].tel||res[0].mobile))||'';
+      DATA.shopAddr=(res[0]&&(res[0].address||res[0].addr))||'';
       DATA.products=res[1].docs.map(function(d){var o=d.data()||{};o.id=d.id;return o;});
       DATA.customers=res[2].docs.map(function(d){var o=d.data()||{};o.id=d.id;return o;});
       DATA.sales=(res[3]?res[3].docs.map(function(d){var o=d.data()||{};o.id=d.id;return o;}):[])
@@ -1496,12 +1498,16 @@ function backupSheet(){
   };
 }
 function settingsSheet(){
+  var on=(typeof navigator!=='undefined'&&navigator.onLine===false)?'النت واقف':'النت شغال';
   openSheet('الإعدادات',
     '<div class="hrow2"><span>المحل</span><b class="txt">'+esc(DATA.shop||'—')+'</b></div>'+
+    '<div class="hrow2"><span>تليفون المحل</span><b class="txt">'+esc(DATA.shopPhone||'مش مسجل')+'</b></div>'+
+    (DATA.shopAddr?'<div class="hrow2"><span>العنوان</span><b class="txt">'+esc(DATA.shopAddr)+'</b></div>':'')+
     '<div class="hrow2"><span>الحساب</span><b class="txt">'+esc(DATA.user||'مش داخل')+'</b></div>'+
-    '<div class="hrow2"><span>مصدر البيانات</span><b class="txt">'+(DATA.live?'حقيقي (قراءة فقط)':'تجريبي')+'</b></div>'+
+    '<div class="hrow2"><span>حالة الاتصال</span><b class="txt">'+(DATA.live?'متصل بالمحل — قراءة فقط':('مفيش جلسة دخول — '+on))+'</b></div>'+
+    '<div class="hrow2"><span>مصدر البيانات</span><b class="txt">'+(DATA.live?'حقيقي (قراءة فقط)':'بيانات تجريبية')+'</b></div>'+
     '<div class="hrow2"><span>الأصناف / العملاء / الفواتير</span><b>'+DATA.products.length+' / '+DATA.customers.length+' / '+DATA.sales.length+'</b></div>'+
-    '<div class="hrow2"><span>اسم المحل وتليفونه</span><b class="txt">من البرنامج الأساسي</b></div>'+
+    '<div class="hrow2"><span>البيانات المحلية</span><b>'+local().invoices.length+' فاتورة تجريبية</b></div>'+
     '<div class="banner" style="margin:10px 0 0">إعدادات المحل (الاسم، التليفون، الطابعة، المقاس) بتتغيّر من البرنامج الأساسي — هنا للعرض بس.</div>',
     '<button class="sec" id="st-x">قفل</button>');
   $('#st-x').onclick=closeSheet;
