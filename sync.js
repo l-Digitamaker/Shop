@@ -435,15 +435,15 @@
       store.collection('shops').doc(mem.shopId).collection('members').doc(uid).get()
         .then(function(d){
           if(d.exists){ enterShop(mem.shopId, d.data() || {}, mem); return; }
-          forget(uid);
-          S.member = null; S.shopId = ''; S.view = 'join'; S.err = ''; r();
+          /* العضو اتشال من المحل: ننسى المحفوظ والربط ونرجعه للكود */
+          forget(uid); clearBinding();
+          backToJoin('حسابك مش مربوط بمحل دلوقتي. لو انت مندوب اطلب كود المحل من صاحب المحل.');
         })
         .catch(function(e){
           var c = (e && e.code) || '';
           if(c.indexOf('permission-denied') >= 0){
-            /* مش عضو خلاص: ننسى المحفوظ ونرجعه لشاشة المحل */
-            forget(uid);
-            S.member = null; S.shopId = ''; S.view = 'join'; S.err = ''; r();
+            forget(uid); clearBinding();
+            backToJoin('حسابك مش مربوط بمحل دلوقتي. لو انت مندوب اطلب كود المحل من صاحب المحل.');
             return;
           }
           /* مفيش نت أو لسه بنتأكد: ندخل بالمحل المحفوظ، والتزامن هيرجع لوحده */
