@@ -65,7 +65,7 @@ input.num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
 
 /* grid */
 .gridwrap{margin:4px 10px 0;border:1px solid #8fa3bd;background:#fff;height:266px;overflow:auto;border-radius:2px}
-table.items{width:100%;border-collapse:collapse;table-layout:fixed}
+table.items{width:100%;min-width:560px;border-collapse:collapse;table-layout:fixed}
 table.items th{position:sticky;top:0;z-index:2;background:var(--hd);color:var(--lab);font-weight:700;font-size:12.5px;
   padding:5px 4px;border-bottom:1px solid #b9c6d8;border-inline-start:1px solid #cfdaea;text-align:center}
 table.items th:first-child{border-inline-start:0}
@@ -131,6 +131,19 @@ table.items td.tot{font-weight:700;font-variant-numeric:tabular-nums;direction:l
 .live table{width:100%;border-collapse:collapse;font-size:11.5px}
 .live td{padding:3px 8px;border-bottom:1px solid #f0f3f8}
 .live td.n{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+
+/* شاشة صغيرة: الشاشة معمولة للديسكتوب، ودي بس عشان تفضل شغالة على الموبايل */
+@media (max-width:900px){
+  body{padding:6px 4px 20px}
+  .banner{font-size:11.5px;gap:6px}
+  .hdr{padding:7px 6px 2px}
+  .gridwrap{margin:4px 6px 0;height:230px}
+  .totals{padding:8px 6px 2px;grid-template-columns:1fr 1fr;gap:6px 10px}
+  .live{margin:0 6px 8px}
+  .foot{padding:7px 6px 9px}
+  .w-lg{width:150px;min-width:0!important}
+  .big{font-size:13px;height:27px}
+}
 @media print{
   body{background:#fff;padding:0}
   .banner,.toolbar,.hdr,.gridwrap,.totals,.foot,.live,.titlebar,.mask .mf{display:none!important}
