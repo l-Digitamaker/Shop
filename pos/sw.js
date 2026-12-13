@@ -1,8 +1,10 @@
-/* نسخة تجريبية: كاش منفصل عن البرنامج الأساسي */
-const C='pos-test-v1';
+/* نسخة تجريبية: كاش منفصل تمامًا عن البرنامج الأساسي (network-first) */
+const C='pos-test-v2';
 self.addEventListener('install',e=>{e.waitUntil(self.skipWaiting());});
 self.addEventListener('activate',e=>{
-  e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C&&k.indexOf('pos-')===0).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
+  e.waitUntil(caches.keys()
+    .then(ks=>Promise.all(ks.filter(k=>k!==C&&k.indexOf('pos-test-')===0).map(k=>caches.delete(k))))
+    .then(()=>self.clients.claim()));
 });
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET')return;
