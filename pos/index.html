@@ -637,6 +637,10 @@ function saveInvoice(){
 }
 
 boot(); wire();
+/* كاش خاص بالنسخة التجريبية، عشان التحديثات توصل من غير ما نلمس كاش البرنامج الأساسي */
+if('serviceWorker' in navigator){
+  window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+}
 </script>
 </body>
 </html>
