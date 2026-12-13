@@ -32,7 +32,7 @@ h2{font-size:20px;margin:26px 0 10px;font-weight:600}
 h3{font-size:15px;margin:0 0 8px;font-weight:600}
 p{margin:0 0 10px}
 nav{position:sticky;top:0;z-index:20;background:var(--page);border-bottom:1px solid var(--hair);margin:0 -16px 4px;padding:0 4px;
-  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0}
 nav button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:9px 1px;font:inherit;font-size:10.5px;
   color:var(--ink2);cursor:pointer;min-height:46px;white-space:nowrap;-webkit-tap-highlight-color:transparent;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2}
@@ -41,6 +41,8 @@ nav button .nt{white-space:nowrap}
 nav button .nb{font-size:9.5px;line-height:1.05;font-weight:600;color:var(--red);font-variant-numeric:tabular-nums;white-space:nowrap}
 nav button .nb:empty{display:none}
 nav.rep{grid-template-columns:repeat(6,minmax(0,1fr))}
+nav.rep button{font-size:10.5px}
+nav.rep button .nb{font-size:9.5px}
 @media(max-width:380px){nav button{font-size:10px}nav button .nb{font-size:9px}}
 @media(max-width:340px){nav button{font-size:9.5px;padding:8px 0}nav button .nb{font-size:8.5px}}
 @media(min-width:480px){nav button{font-size:12.5px}nav button .nb{font-size:11px}}
@@ -200,6 +202,7 @@ canvas.receiptprev{width:100%;max-width:300px;border:1px solid var(--hair);borde
     <button data-screen="sale">بيع</button>
     <button data-screen="accounts">الحسابات</button>
     <button data-screen="reports">تقارير</button>
+    <button data-screen="assign" class="owner-tab">توزيع</button>
     <button data-screen="debts" class="debt-tab"><span class="nt">مديونيات</span><span class="nb" id="navdebts"></span></button>
     <button data-screen="summary">الملخص</button>
   </nav>
@@ -434,7 +437,7 @@ var ui = {
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
   storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}, repDate:'', repMode:'day',
-  salePaid:null, openDebt:null, repKey:null, custRep:''
+  salePaid:null, openDebt:null, repKey:null, custRep:'', assignId:null, assignFilter:'all'
 };
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
@@ -482,7 +485,7 @@ function panelKey(){
   return [ui.editing || '', ui.deleting || '', ui.supply ? 'sup' : '', ui.openCustomer || '',
           ui.paying || '', ui.creatingCustomer ? 'nc' : '', ui.pickingCustomer ? 'pick' : '',
           ui.invoiceId || '', ui.statementId || '', ui.done ? 'done' : '',
-          ui.restoring ? 'res' : '', ui.showBackup ? 'bk' : '', ui.openDebt || ''].join('|');
+          ui.restoring ? 'res' : '', ui.showBackup ? 'bk' : '', ui.openDebt || '', ui.assignId || ''].join('|');
 }
 function render(){
   if(window.SYNC && window.SYNC.gate){
@@ -503,13 +506,16 @@ function render(){
   renderDebtsTab();
   /* المندوب مالوش دعوة بالمخزن: الشاشة والتاب بيتشالوا له */
   var storeTab = nav.querySelector('[data-screen="store"]');
+  var assignTab = nav.querySelector('[data-screen="assign"]');
   if(!amOwner()){
-    if(ui.screen === 'store' || ui.screen === 'team' || ui.screen === 'rep-log') ui.screen = 'sale';
+    if(ui.screen === 'store' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign') ui.screen = 'sale';
     nav.classList.add('rep');
     if(storeTab) storeTab.style.display = 'none';
+    if(assignTab) assignTab.style.display = 'none';
   } else {
     nav.classList.remove('rep');
     if(storeTab) storeTab.style.display = '';
+    if(assignTab) assignTab.style.display = '';
   }
   document.getElementById('fact').textContent = qty(db.products.length) + ' ' + countWord(db.products.length,'صنف','صنفين','أصناف') + ' · ' +
     qty(db.customers.length) + ' ' + countWord(db.customers.length,'عميل','عميلين','عملاء');
@@ -525,6 +531,7 @@ function render(){
   else if(ui.screen === 'statement') app.innerHTML = viewStatement();
   else if(ui.screen === 'reports') app.innerHTML = viewReports();
   else if(ui.screen === 'debts') app.innerHTML = viewDebts();
+  else if(ui.screen === 'assign') app.innerHTML = viewAssign();
   else if(ui.screen === 'team') app.innerHTML = viewTeam();
   else if(ui.screen === 'rep-log') app.innerHTML = viewRepLog();
   else app.innerHTML = viewSummary();
@@ -1100,6 +1107,58 @@ function viewSale(){
   if(!c || !lines.length) out += '<p class="note">' + (!c ? 'اختار العميل الأول، وبعدين حدد الأصناف.' : 'حدد صنف واحد على الأقل بزرار +.') + '</p>';
   out += '<p class="note">البيع بيتسجل على حساب العميل، والكمية بتنقص من المخزن في نفس اللحظة.</p>';
   return out;
+}
+
+/* =========================================================================
+   توزيع العملاء على المندوبين (لصاحب المحل)
+   ========================================================================= */
+function viewAssign(){
+  if(!amOwner()) return '';
+  var reps = repsList();
+  var f = ui.assignFilter || 'all';
+  var counts = {all:db.customers.length, shared:0};
+  db.customers.forEach(function(c){ if(!custRep(c)) counts.shared++; });
+  reps.forEach(function(m){ counts[m.uid] = db.customers.filter(function(c){ return custRep(c) === m.uid; }).length; });
+  var out = '<h2>توزيع العملاء على المندوبين</h2>';
+  out += '<p class="note">كل عميل بيتبع مندوب واحد، والمندوب بيشوف عملاءه هو بس. «مشترك» يعني بيظهر لكل المندوبين.</p>';
+  if(ui.assignId) out += assignPanel(ui.assignId);
+  if(!reps.length){
+    out += '<p class="empty">لسه مفيش مندوبين في المحل. ابعت كود المحل للمندوبين الأول.</p>';
+  }
+  out += '<div class="tools"><div class="chips">' +
+    chip('assign-filter','all','الكل (' + qty(counts.all) + ')', f === 'all') +
+    chip('assign-filter','shared','مشترك (' + qty(counts.shared) + ')', f === 'shared') +
+    reps.map(function(m){ return chip('assign-filter', m.uid, (m.name || 'مندوب') + ' (' + qty(counts[m.uid] || 0) + ')', f === m.uid); }).join('') +
+    '</div></div>';
+  var list = db.customers.filter(function(c){
+    if(f === 'all') return true;
+    if(f === 'shared') return !custRep(c);
+    return custRep(c) === f;
+  }).sort(function(a, b){ return (a.name || '') < (b.name || '') ? -1 : 1; });
+  if(!list.length){ out += '<p class="empty">مفيش عملاء في الاختيار ده.</p>'; return out; }
+  out += '<div>';
+  list.forEach(function(c){
+    var b = balance(c.id);
+    out += '<button class="row" data-act="open-assign" data-id="' + c.id + '">' +
+      '<span class="main"><span class="name">' + esc(c.name) +
+        (isWholesaleCustomer(c) ? ' <span class="d" style="color:var(--teal)">· جملة</span>' : '') + '</span>' +
+      '<span class="detail">' + esc(c.phone || 'من غير رقم') + ' · ' +
+        (custRep(c) ? esc(repNameByUid(custRep(c))) : 'مشترك') + '</span></span>' +
+      '<span class="val' + (b > 0 ? '' : ' quiet') + '">' + (b > 0 ? money(b) : 'مسدد') + '</span></button>';
+  });
+  out += '</div>';
+  return out;
+}
+function assignPanel(id){
+  var c = db.customers.filter(function(x){ return x.id === id; })[0];
+  if(!c) return '';
+  return '<div class="panel"><div class="head"><b>' + esc(c.name) + '</b>' +
+    '<button class="close" data-act="close-assign" aria-label="إغلاق">×</button></div>' +
+    '<p class="note">دلوقتي: <b>' + (custRep(c) ? esc(repNameByUid(custRep(c))) : 'مشترك (كل المندوبين)') + '</b>. اختار مين يبقى مسؤول عنه.</p>' +
+    '<div class="chips">' +
+      chip('set-cust-rep','','مشترك (كل المندوبين)', !custRep(c)) +
+      repsList().map(function(m){ return chip('set-cust-rep', m.uid, m.name || m.email || 'مندوب', custRep(c) === m.uid); }).join('') +
+    '</div></div>';
 }
 
 /* =========================================================================
@@ -2007,6 +2066,9 @@ document.addEventListener('click', function(ev){
       b.setAttribute('aria-pressed', String((b.getAttribute('data-val') || '') === ui.custRep));
     });
   }
+  else if(act === 'open-assign'){ if(!amOwner()) return; ui.assignId = id; render(); }
+  else if(act === 'close-assign'){ ui.assignId = null; render(); }
+  else if(act === 'assign-filter'){ ui.assignFilter = el.getAttribute('data-val') || 'all'; render(); }
   else if(act === 'set-cust-rep'){
     if(!amOwner()) return;
     var sc = db.customers.filter(function(x){ return x.id === id; })[0];
