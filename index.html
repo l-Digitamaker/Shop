@@ -40,6 +40,7 @@ nav button[aria-current="true"]{color:var(--ink);font-weight:600;border-bottom-c
 nav button .nt{white-space:nowrap}
 nav button .nb{font-size:9.5px;line-height:1.05;font-weight:600;color:var(--red);font-variant-numeric:tabular-nums;white-space:nowrap}
 nav button .nb:empty{display:none}
+nav.rep{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media(max-width:380px){nav button{font-size:10px}nav button .nb{font-size:9px}}
 @media(max-width:340px){nav button{font-size:9.5px;padding:8px 0}nav button .nb{font-size:8.5px}}
 @media(min-width:480px){nav button{font-size:12.5px}nav button .nb{font-size:11px}}
@@ -333,6 +334,20 @@ function stockOf(p){
   return base + d;
 }
 function repName(){ return (window.SYNC && window.SYNC.member && window.SYNC.member.name) ? window.SYNC.member.name : ''; }
+function myUid(){ return (window.SYNC && window.SYNC.user && window.SYNC.user.uid) ? window.SYNC.user.uid : ''; }
+/* البيع القديم مسجل بالاسم بس، والجديد بيتسجل بالحساب كمان */
+function saleIsMine(s){
+  var u = myUid();
+  if(!s) return false;
+  if(u && s.repUid) return s.repUid === u;
+  return (s.rep || '') === repName();
+}
+function paymentIsMine(p){
+  var u = myUid();
+  if(!p) return false;
+  if(u && p.repUid) return p.repUid === u;
+  return (p.rep || '') === repName();
+}
 /* هل الجهاز ده لصاحب المحل؟ لو مفيش تزامن، كل حاجة متاحة زي الأول */
 function amOwner(){
   if(!window.SYNC || !window.SYNC.on || !window.SYNC.member || !window.SYNC.member.role) return true;
@@ -342,7 +357,7 @@ function syncRec(col, rec){ try{ if(window.SYNC && window.SYNC.push) window.SYNC
 function addMove(productId, delta, kind, note, ref){
   if(!delta) return null;
   var m = {id:uid('mv'), productId:productId, qty:delta, kind:kind||'adjust', at:new Date().toISOString(),
-           note:note||'', ref:ref||'', rep:repName(), updatedAt:Date.now()};
+           note:note||'', ref:ref||'', rep:repName(), repUid:myUid(), updatedAt:Date.now()};
   db.moves.push(m);
   return m;
 }
@@ -406,7 +421,7 @@ var ui = {
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
   storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}, repDate:'', repMode:'day',
-  salePaid:null, openDebt:null
+  salePaid:null, openDebt:null, repKey:null
 };
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
@@ -473,6 +488,11 @@ function render(){
   }
   _lastScreen = ui.screen; _lastPanel = pk;
   renderDebtsTab();
+  /* المندوب مالوش دعوة بالمخزن: الشاشة والتاب بيتشالوا له */
+  if(!amOwner()){
+    if(ui.screen === 'store' || ui.screen === 'team' || ui.screen === 'rep-log') ui.screen = 'sale';
+    nav.classList.add('rep');
+  } else nav.classList.remove('rep');
   document.getElementById('fact').textContent = qty(db.products.length) + ' ' + countWord(db.products.length,'صنف','صنفين','أصناف') + ' · ' +
     qty(db.customers.length) + ' ' + countWord(db.customers.length,'عميل','عميلين','عملاء');
   Array.prototype.forEach.call(nav.querySelectorAll('button'), function(b){
@@ -487,6 +507,8 @@ function render(){
   else if(ui.screen === 'statement') app.innerHTML = viewStatement();
   else if(ui.screen === 'reports') app.innerHTML = viewReports();
   else if(ui.screen === 'debts') app.innerHTML = viewDebts();
+  else if(ui.screen === 'team') app.innerHTML = viewTeam();
+  else if(ui.screen === 'rep-log') app.innerHTML = viewRepLog();
   else app.innerHTML = viewSummary();
   window.scrollTo(0, Math.max(0, targetY));
   /* المتصفح بيعمل "تثبيت" للتمرير بعد تغيير المحتوى، فبنعيد التثبيت بعد الرسم */
@@ -669,7 +691,7 @@ function lastActivity(customerId){
 }
 function recordPayment(customerId, amount, saleId){
   var pm = {id:uid('pay'), customerId:customerId, at:new Date().toISOString(),
-            amount:Math.round(amount*100)/100, rep:repName(), updatedAt:Date.now()};
+            amount:Math.round(amount*100)/100, rep:repName(), repUid:myUid(), updatedAt:Date.now()};
   if(saleId) pm.saleId = saleId;
   db.payments.push(pm); syncRec('payments', pm);
   return pm;
@@ -994,7 +1016,7 @@ function viewSale(){
   if(lines.length) out += '<p class="note">في الفاتورة: ' + qty(lines.length) + ' صنف · ' + money(sum) + '</p>';
   if(!sellable.length){
     out += '<div class="panel"><b>مفيش أصناف جاهزة للبيع</b><p class="note">كل صنف محتاج سعر وكمية في المخزن قبل ما يتباع.</p>' +
-      '<div class="actions"><button class="secondary" data-act="go-store">المخزن</button></div></div>';
+      '<div class="actions">' + (amOwner() ? '<button class="secondary" data-act="go-store">المخزن</button>' : '<button class="secondary" data-act="go-customers">العملاء</button>') + '</div></div>';
   } else {
     if(sellable.length > 6){
       out += '<label class="field"><span>دوّر على صنف</span><input type="search" data-act="sale-query" value="' + esc(ui.saleQuery) + '" placeholder="اسم الصنف"></label>';
@@ -1052,6 +1074,107 @@ function viewSale(){
 }
 
 /* =========================================================================
+   سجل مبيعات المندوبين (لصاحب المحل)
+   ========================================================================= */
+function sellerIndex(){
+  var rows = {}, order = [];
+  var members = (window.SYNC && window.SYNC.members) || [];
+  var ownerName = '';
+  function row(k, name, role){
+    if(!rows[k]){ rows[k] = {key:k, name:name || 'من غير اسم', role:role || 'rep',
+      count:0, total:0, cash:0, credit:0, last:''}; order.push(k); }
+    return rows[k];
+  }
+  members.forEach(function(m){
+    if(m.role === 'owner'){ ownerName = m.name || ''; row('u:' + m.uid, m.name || 'صاحب المحل', 'owner'); }
+    else row('u:' + m.uid, m.name || m.email || 'مندوب', 'rep');
+  });
+  var byName = {};
+  Object.keys(rows).forEach(function(k){ byName[rows[k].name] = k; });
+  /* البيع الجديد معاه رقم حساب البائع؛ القديم بالاسم بس */
+  function keyOf(s){
+    var nm = s.rep || ownerName || 'صاحب المحل';
+    return s.repUid ? ('u:' + s.repUid) : (byName[nm] || ('n:' + nm));
+  }
+  db.sales.forEach(function(s){
+    var k = keyOf(s);
+    var nm = s.rep || ownerName || 'صاحب المحل';
+    var r = rows[k] || row(k, nm, (ownerName && nm === ownerName) ? 'owner' : 'rep');
+    var pd = salePaid(s);
+    r.count++;
+    r.total += s.total;
+    r.cash += pd;
+    r.credit += Math.max(0, s.total - pd);
+    if(!r.last || s.at > r.last) r.last = s.at;
+  });
+  var list = order.map(function(k){ return rows[k]; });
+  list.sort(function(a, b){
+    if(a.role !== b.role) return a.role === 'owner' ? -1 : 1;
+    return b.total - a.total;
+  });
+  return {list:list, keyOf:keyOf};
+}
+function sellersList(){ return sellerIndex().list; }
+function salesOfSeller(key){
+  var ix = sellerIndex();
+  return db.sales.filter(function(s){ return ix.keyOf(s) === key; })
+    .sort(function(a, b){ return a.at < b.at ? 1 : -1; });
+}
+function viewTeam(){
+  var list = sellersList();
+  var all = list.reduce(function(a, r){ return a + r.total; }, 0);
+  var out = '<h2>سجل مبيعات المندوبين</h2>';
+  out += '<div class="stats"><div class="stat"><span>إجمالي مبيعات المحل</span><b>' + money(Math.round(all*100)/100) + '</b></div>' +
+    '<div class="stat"><span>عدد البائعين</span><b>' + qty(list.length) + '</b></div></div>';
+  if(!list.length){ out += '<p class="empty">لسه محدش باع حاجة.</p>'; return out; }
+  out += '<div>';
+  list.forEach(function(r){
+    out += '<button class="row" data-act="open-rep-log" data-id="' + esc(r.key) + '">' +
+      '<span class="main"><span class="name">' + esc(r.name) +
+        (r.role === 'owner' ? ' <span class="d" style="color:var(--teal)">· صاحب المحل</span>' : '') + '</span>' +
+      '<span class="detail">' + (r.count ? qty(r.count) + ' فاتورة · نقدي ' + money(Math.round(r.cash*100)/100) +
+        ' · آجل ' + money(Math.round(r.credit*100)/100) : 'لسه مفيش مبيعات') +
+        (r.last ? ' · آخر حركة ' + shortDate(r.last) : '') + '</span></span>' +
+      '<span class="val">' + money(Math.round(r.total*100)/100) + '</span></button>';
+  });
+  out += '</div>';
+  out += '<p class="note">المبيعات القديمة اتسجلت باسم البائع بس، فلو اتنين مندوبين بنفس الاسم ممكن يظهروا مع بعض. أي بيع جديد بيتسجل برقم حساب البائع.</p>';
+  return out;
+}
+function viewRepLog(){
+  var key = ui.repKey;
+  var list = sellersList();
+  var row = list.filter(function(r){ return r.key === key; })[0];
+  if(!row){ ui.screen = 'team'; return viewTeam(); }
+  var sales = salesOfSeller(key);
+  var out = '<div class="actions"><button class="secondary" data-act="back-team">رجوع للمندوبين</button></div>';
+  out += '<h2>' + esc(row.name) + '</h2>';
+  out += '<div class="stats"><div class="stat"><span>إجمالي المبيعات</span><b>' + money(Math.round(row.total*100)/100) + '</b></div>' +
+    '<div class="stat"><span>عدد الفواتير</span><b>' + qty(row.count) + '</b></div></div>';
+  out += '<div class="stats"><div class="stat"><span>نقدي مع الفواتير</span><b>' + money(Math.round(row.cash*100)/100) + '</b></div>' +
+    '<div class="stat"><span>آجل على الحساب</span><b>' + money(Math.round(row.credit*100)/100) + '</b></div></div>';
+  if(!sales.length){ out += '<p class="empty">مفيش فواتير للبائع ده.</p>'; return out; }
+  var byDay = {};
+  sales.forEach(function(s){ var k = dayKey(s.at); byDay[k] = byDay[k] || []; byDay[k].push(s); });
+  Object.keys(byDay).sort().reverse().forEach(function(k){
+    var day = byDay[k];
+    var tot = day.reduce(function(a, s){ return a + s.total; }, 0);
+    out += '<h2>' + esc(dayLabel(k)) + ' · ' + money(Math.round(tot*100)/100) + '</h2><div>';
+    day.forEach(function(s){
+      var c = db.customers.filter(function(x){ return x.id === s.customerId; })[0];
+      out += '<button class="row" data-act="open-invoice" data-id="' + s.id + '">' +
+        '<span class="main"><span class="name">#' + saleNo(s) + ' · ' + esc(c ? c.name : 'عميل') +
+          (s.kind === 'wholesale' ? ' · جملة' : '') + '</span>' +
+        '<span class="detail">' + timeLabel(s.at) + ' · دفع ' + money(salePaid(s)) +
+          (s.total - salePaid(s) > 0.005 ? ' · باقي ' + money(s.total - salePaid(s)) : '') + '</span></span>' +
+        '<span class="val">' + money(s.total) + '</span></button>';
+    });
+    out += '</div>';
+  });
+  return out;
+}
+
+/* =========================================================================
    التقارير
    ========================================================================= */
 function repKey(){ return ui.repDate || todayKey(); }
@@ -1084,7 +1207,10 @@ function repTotals(sales){
 function viewReports(){
   var d = repKey();
   var mode = ui.repMode === 'month' ? 'month' : 'day';
+  var onlyMine = !amOwner();
   var out = '<h2>تقارير المبيعات</h2>';
+  if(onlyMine) out += '<p class="note">دي مبيعاتك انت بس، اللي اتسجلت من حسابك.</p>';
+  else out += '<div class="actions" style="margin:0 0 8px"><button class="secondary" data-act="open-team">سجل مبيعات المندوبين</button></div>';
   out += '<div class="tools" style="margin:0 0 6px"><div class="chips">' +
     chip('rep-mode','day','يوم', mode === 'day') +
     chip('rep-mode','month','شهر', mode === 'month') +
@@ -1092,14 +1218,14 @@ function viewReports(){
   out += '<label class="field"><span>اختار التاريخ</span><input type="date" data-act="rep-date" value="' + esc(mode === 'month' ? String(d).slice(0,7) + '-01' : d) + '"></label>';
   var sales, t, collected = 0, pays = [];
   if(mode === 'day'){
-    sales = db.sales.filter(function(s){ return dayKey(s.at) === d; }).sort(function(a,b){ return a.at < b.at ? 1 : -1; });
-    pays = db.payments.filter(function(p){ return dayKey(p.at) === d && !p.saleId; });
+    sales = db.sales.filter(function(s){ return dayKey(s.at) === d && (!onlyMine || saleIsMine(s)); }).sort(function(a,b){ return a.at < b.at ? 1 : -1; });
+    pays = db.payments.filter(function(p){ return dayKey(p.at) === d && !p.saleId && (!onlyMine || paymentIsMine(p)); });
     collected = pays.reduce(function(a,p){ return a + p.amount; },0);
     t = repTotals(sales);
     out += '<p class="note" style="margin:0 0 8px">' + esc(dayLabel(d)) + '</p>';
   } else {
     var m = String(d).slice(0,7);
-    sales = db.sales.filter(function(s){ return String(dayKey(s.at)).slice(0,7) === m; });
+    sales = db.sales.filter(function(s){ return String(dayKey(s.at)).slice(0,7) === m && (!onlyMine || saleIsMine(s)); });
     t = repTotals(sales);
     out += '<p class="note" style="margin:0 0 8px">شهر ' + esc(monthName(m)) + '</p>';
   }
@@ -1767,7 +1893,7 @@ document.addEventListener('click', function(ev){
     var s0 = db.sales.filter(function(x){ return x.id === id; })[0];
     if(s0){
       db.payments = db.payments.filter(function(p){ return p.saleId !== s0.id; });
-      if(v > 0){ var pm2 = {id:uid('pay'), customerId:s0.customerId, at:new Date().toISOString(), amount:v, saleId:s0.id, rep:repName(), updatedAt:Date.now()};
+      if(v > 0){ var pm2 = {id:uid('pay'), customerId:s0.customerId, at:new Date().toISOString(), amount:v, saleId:s0.id, rep:repName(), repUid:myUid(), updatedAt:Date.now()};
         db.payments.push(pm2); syncRec('payments', pm2); }
       s0.paid = v; s0.updatedAt = Date.now(); syncRec('sales', s0); saveDB();
     }
@@ -1880,7 +2006,7 @@ document.addEventListener('click', function(ev){
   else if(act === 'save-payment'){
     var amount = parseNum(document.getElementById('pay-amount').value);
     if(!amount || amount <= 0){ showErr('pay-err','اكتب المبلغ اللي دفعه.'); return; }
-    var pm = {id:uid('pay'), customerId:id, at:new Date().toISOString(), amount:Math.round(amount*100)/100, rep:repName(), updatedAt:Date.now()};
+    var pm = {id:uid('pay'), customerId:id, at:new Date().toISOString(), amount:Math.round(amount*100)/100, rep:repName(), repUid:myUid(), updatedAt:Date.now()};
     db.payments.push(pm); syncRec('payments', pm);
     ui.paying = null; saveDB(); render();
   }
@@ -1945,7 +2071,7 @@ document.addEventListener('click', function(ev){
         return;
       }
       var sale = {id:uid('s'), no:nextInvoiceNo(), customerId:cust.id, at:new Date().toISOString(), total:sum, paid:paidNow,
-                  rep:repName(), updatedAt:Date.now(), lines:saleLines};
+                  rep:repName(), repUid:myUid(), updatedAt:Date.now(), lines:saleLines};
       if(saleWs) sale.kind = 'wholesale';
       db.sales.push(sale);
       chosen.forEach(function(p){
@@ -1970,7 +2096,11 @@ document.addEventListener('click', function(ev){
   }
   else if(act === 'sale-again'){ ui.done = null; ui.salePaid = null; render(); }
   else if(act === 'go-accounts'){ ui.done = null; ui.screen = 'accounts'; render(); }
-  else if(act === 'go-store'){ ui.screen = 'store'; render(); }
+  else if(act === 'go-store'){ if(!amOwner()) return; ui.screen = 'store'; render(); }
+  else if(act === 'go-customers'){ ui.screen = 'customers'; render(); }
+  else if(act === 'open-team'){ if(!amOwner()) return; ui.screen = 'team'; ui.repKey = null; render(); }
+  else if(act === 'open-rep-log'){ if(!amOwner()) return; ui.repKey = id; ui.screen = 'rep-log'; render(); }
+  else if(act === 'back-team'){ ui.repKey = null; ui.screen = 'team'; render(); }
   else if(act === 'save-shop'){
     db.shop = {name:(document.getElementById('shop-name').value||'').trim(), phone:(document.getElementById('shop-phone').value||'').trim()};
     if(window.SYNC && window.SYNC.saveShop) window.SYNC.saveShop(db.shop);
