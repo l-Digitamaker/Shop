@@ -88,13 +88,26 @@ button.mini{min-height:40px;padding:0 12px;border:1px solid var(--hair);border-r
 button.mini.danger{color:var(--red);border-color:rgba(190,40,40,.3)}
 .fieldrow{display:flex;gap:10px}
 .fieldrow>label.field{flex:1 1 0;min-width:0}
-.cwrap{position:relative}
-.cpop{position:absolute;top:calc(100% + 4px);right:0;left:0;z-index:60;background:#fff;
+.cwrap{position:relative}.cpop{position:absolute;top:calc(100% + 4px);right:0;left:0;z-index:60;background:#fff;
   border:1px solid var(--hair);border-radius:12px;box-shadow:0 12px 30px rgba(15,25,40,.16);
   max-height:min(52vh,300px);overflow:auto;padding:2px 12px;-webkit-overflow-scrolling:touch}
 .cpop[hidden]{display:none}
 .cpop .row{padding:10px 0}
 .cpop .cempty{padding:14px 0;color:var(--ink2);font-size:13px;text-align:center}
+.pwrap{position:relative}
+.sortbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:8px;
+  min-height:44px;padding:0 12px;border:1px solid var(--hair);border-radius:10px;background:#fff;
+  color:var(--ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:start}
+.sortbtn .arw{color:var(--ink3);font-size:12px}
+.ppop{position:absolute;top:calc(100% + 4px);right:0;left:0;z-index:60;background:#fff;
+  border:1px solid var(--hair);border-radius:12px;box-shadow:0 12px 30px rgba(15,25,40,.16);overflow:hidden}
+.ppop[hidden]{display:none}
+.ppop button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+  padding:12px 14px;background:#fff;border:0;border-bottom:1px solid var(--hair);color:var(--ink);
+  font:inherit;font-size:14px;text-align:start;cursor:pointer}
+.ppop button:last-child{border-bottom:0}
+.ppop button:active{background:#eef4fd}
+.ppop button .tick{color:var(--teal);font-weight:700}
 .fieldrow>label.field.wide{flex:1.5 1 0}
 @media (max-width:345px){
   .fieldrow{gap:8px}
@@ -447,7 +460,7 @@ function chipId(act, val, id, label, on){
    ========================================================================= */
 var ui = {
   screen:'store', storeQuery:'', editing:null, deleting:null, customerQuery:'', openCustomer:null,
-  paying:null, saleCustomer:null, saleQuery:'', custQuery:'', cart:{}, cartC:{}, showBackup:false, restoring:false,
+  paying:null, saleCustomer:null, saleQuery:'', custQuery:'', saleSort:'', sortOpen:false, cart:{}, cartC:{}, showBackup:false, restoring:false,
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
   storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}, repDate:'', repMode:'day',
@@ -1046,6 +1059,22 @@ function closeCustPop(clearQuery){
     if(inp) inp.value = '';
   }
 }
+/* نافذة ترتيب الأصناف في شاشة البيع */
+function sortLabel(){
+  var v = ui.saleSort;
+  if(v === 'qty-desc') return 'الكمية (الأكثر أولاً)';
+  if(v === 'qty-asc') return 'الكمية (الأقل أولاً)';
+  if(v === 'name') return 'الاسم (أبجدي)';
+  if(v === 'price-desc') return 'السعر (الأعلى) ';
+  return 'الافتراضي';
+}
+function sortOptionsHTML(){
+  var opts = [['', 'الافتراضي'], ['qty-desc', 'الكمية (الأكثر أولاً)'], ['qty-asc', 'الكمية (الأقل أولاً)'], ['name', 'الاسم (أبجدي)'], ['price-desc', 'السعر (الأعلى)']];
+  return opts.map(function(o){
+    return '<button data-act="set-sort" data-val="' + o[0] + '"><span>' + esc(o[1]) + '</span>' +
+      (ui.saleSort === o[0] ? '<span class="tick">✓</span>' : '') + '</button>';
+  }).join('');
+}
 function viewSale(){
   var ws = !!ui.wsMode;
   var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); })[0] || null;
@@ -1053,6 +1082,10 @@ function viewSale(){
   var sellable = db.products.filter(function(p){ return (ws ? (wsPriceOf(p) > 0 || p.price > 0) : p.price > 0) && stockOf(p) > 0; });
   var q = ui.saleQuery.trim();
   var visible = q ? sellable.filter(function(p){ return matches(p.name, q); }) : sellable;
+  if(ui.saleSort === 'qty-desc') visible = visible.slice().sort(function(a,b){ return stockOf(b) - stockOf(a); });
+  else if(ui.saleSort === 'qty-asc') visible = visible.slice().sort(function(a,b){ return stockOf(a) - stockOf(b); });
+  else if(ui.saleSort === 'name') visible = visible.slice().sort(function(a,b){ return String(a.name || '').localeCompare(String(b.name || ''), 'ar'); });
+  else if(ui.saleSort === 'price-desc') visible = visible.slice().sort(function(a,b){ return priceOf(b) - priceOf(a); });
   var withoutPrice = db.products.filter(function(p){ return ws ? (wsPriceOf(p) <= 0 && p.price <= 0) : p.price <= 0; }).length;
   var lines = sellable.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
   var sum = lines.reduce(function(a,p){ return a + priceOf(p)*(ui.cart[p.id]||0); },0);
@@ -1093,9 +1126,11 @@ function viewSale(){
     out += '<div class="panel"><b>مفيش أصناف جاهزة للبيع</b><p class="note">كل صنف محتاج سعر وكمية في المخزن قبل ما يتباع.</p>' +
       '<div class="actions">' + (amOwner() ? '<button class="secondary" data-act="go-store">المخزن</button>' : '<button class="secondary" data-act="go-customers">العملاء</button>') + '</div></div>';
   } else {
-    if(sellable.length > 6){
-      out += '<label class="field"><span>دوّر على صنف</span><input type="search" data-act="sale-query" value="' + esc(ui.saleQuery) + '" placeholder="اسم الصنف"></label>';
-    }
+    out += '<div class="pwrap">' +
+      '<label class="field"><span>دوّر على صنف</span><input type="search" data-act="sale-query" value="' + esc(ui.saleQuery) + '" placeholder="اسم الصنف" autocomplete="off"></label>' +
+      '<button class="sortbtn" data-act="sort-toggle" aria-expanded="' + (ui.sortOpen ? 'true' : 'false') + '"><span>ترتيب: ' + esc(sortLabel()) + '</span><span class="arw">▾</span></button>' +
+      '<div class="ppop" id="sortpop"' + (ui.sortOpen ? '' : ' hidden') + '>' + sortOptionsHTML() + '</div>' +
+      '</div>';
     out += '<div>';
     visible.forEach(function(p){
       var n = ui.cart[p.id] || 0;
@@ -2171,6 +2206,8 @@ document.addEventListener('click', function(ev){
   else if(act === 'pick-customer'){ ui.saleCustomer = id; ui.pickingCustomer = false; ui.custQuery = ''; ui.salePaid = null; render(); }
   else if(act === 'clear-customer'){ ui.saleCustomer = null; ui.custQuery = ''; ui.pickingCustomer = false; ui.salePaid = null; render(); }
   else if(act === 'change-customer'){ ui.pickingCustomer = true; render(); fillCustPop(); var cin = document.querySelector('[data-act="cust-query"]'); if(cin) cin.focus(); }
+  else if(act === 'sort-toggle'){ ui.sortOpen = !ui.sortOpen; render(); }
+  else if(act === 'set-sort'){ ui.saleSort = el.getAttribute('data-val') || ''; ui.sortOpen = false; render(); }
   else if(act === 'cart-plus'){ var pp = db.products.filter(function(p){ return p.id === id; })[0];
     if(!pp) return;
     var maxP = unitOfProduct(pp) === 'carton' ? (stockOf(pp) / cartonOf(pp)) : stockOf(pp);
@@ -2303,11 +2340,19 @@ document.addEventListener('focusin', function(ev){
   if(t && t.getAttribute && t.getAttribute('data-act') === 'cust-query') fillCustPop();
 });
 document.addEventListener('keydown', function(ev){
-  if(ev.key === 'Escape' || ev.key === 'Esc') closeCustPop(true);
+  if(ev.key === 'Escape' || ev.key === 'Esc'){
+    closeCustPop(true);
+    var sp = document.getElementById('sortpop');
+    if(sp && !sp.hidden){ ui.sortOpen = false; sp.hidden = true; }
+  }
 });
 document.addEventListener('click', function(ev){
   var t = ev.target;
   if(!t || !t.closest) return;
+  if(!t.closest('.pwrap')){
+    var sp = document.getElementById('sortpop');
+    if(sp && !sp.hidden){ ui.sortOpen = false; sp.hidden = true; }
+  }
   if(t.closest('#cpop') || t.closest('.cwrap') || t.closest('[data-act="change-customer"]')) return;
   closeCustPop(true);
 });
