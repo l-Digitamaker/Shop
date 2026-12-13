@@ -292,6 +292,19 @@ function cartonPriceOf(p){ var v = num(p && p.cartonPrice); return v > 0 ? v : 0
 function hasCarton(p){ return cartonPriceOf(p) > 0; }
 function wsPriceOf(p){ var v = num(p && p.wsPrice); return v > 0 ? v : 0; }
 function isWholesaleCustomer(c){ return !!c && c.kind === 'wholesale'; }
+/* العميل بيبقى تابع لمندوب واحد؛ اللي من غير مسؤول بيبقى مشترك وبيظهر لكل المندوبين */
+function custRep(c){ return c && c.repUid ? c.repUid : ''; }
+function canSeeCustomer(c){
+  if(!c) return false;
+  if(amOwner()) return true;
+  var r = custRep(c);
+  return !r || r === myUid();
+}
+function repsList(){ return ((window.SYNC && window.SYNC.members) || []).filter(function(m){ return m.role !== 'owner'; }); }
+function repNameByUid(uid){
+  var m = repsList().filter(function(x){ return x.uid === uid; })[0];
+  return m ? (m.name || m.email || 'مندوب') : 'مندوب';
+}
 /* الوحدة لكل صنف: خرطوشة أو كرتونة، والكرتونة بتتحسب بالكسور (0.5 كرتونة) */
 function fmtQ(v){ var n = Math.round((Number(v) || 0) * 100) / 100; return String(n); }
 function unitOfProduct(p){ return (ui.unit && ui.unit[p.id] === 'carton' && cartonOf(p) > 1) ? 'carton' : 'single'; }
@@ -421,7 +434,7 @@ var ui = {
   restoreText:'', restoreError:'', confirmRestore:false, restoreDone:false, flash:'',
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
   storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}, repDate:'', repMode:'day',
-  salePaid:null, openDebt:null, repKey:null
+  salePaid:null, openDebt:null, repKey:null, custRep:''
 };
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
@@ -675,6 +688,7 @@ function custCount(n){
 function debtTotal(){
   var t = 0, n = 0;
   db.customers.forEach(function(c){
+    if(!canSeeCustomer(c)) return;
     var b = balance(c.id);
     if(b > 0.005){ t += b; n++; }
   });
@@ -703,7 +717,7 @@ function recordPayment(customerId, amount, saleId){
 }
 function debtPayPanel(id){
   var c = db.customers.filter(function(x){ return x.id === id; })[0];
-  if(!c) return '';
+  if(!c || !canSeeCustomer(c)) return '';
   var b = balance(c.id);
   return '<div class="panel"><div class="head"><b>دفعة من ' + esc(c.name) + '</b>' +
     '<button class="close" data-act="close-debt" aria-label="إغلاق">×</button></div>' +
@@ -718,7 +732,7 @@ function debtPayPanel(id){
 }
 function viewDebts(){
   var d = debtTotal();
-  var rows = db.customers.map(function(c){ return {c:c, b:balance(c.id)}; })
+  var rows = db.customers.filter(canSeeCustomer).map(function(c){ return {c:c, b:balance(c.id)}; })
     .filter(function(x){ return x.b > 0.005; })
     .sort(function(a,b){ return b.b - a.b; });
   var out = '<h2>المديونيات</h2>';
@@ -747,11 +761,12 @@ function viewDebts(){
 function viewCustomers(){
   var q = ui.customerQuery.trim();
   var kind = ui.custKind === 'wholesale' ? 'wholesale' : 'retail';
-  var pool = db.customers.filter(function(c){ return kind === 'wholesale' ? isWholesaleCustomer(c) : !isWholesaleCustomer(c); });
+  var pool = db.customers.filter(function(c){ return canSeeCustomer(c) && (kind === 'wholesale' ? isWholesaleCustomer(c) : !isWholesaleCustomer(c)); });
   var list = q ? pool.filter(function(c){ return matches(c.name + ' ' + (c.phone || ''), q); }) : pool;
-  var wsAll = db.customers.filter(isWholesaleCustomer).length;
+  var wsAll = db.customers.filter(function(c){ return canSeeCustomer(c) && isWholesaleCustomer(c); }).length;
+  var allVisible = db.customers.filter(canSeeCustomer).length;
   var out = '<div class="tools" style="margin:0 0 4px"><div class="chips">' +
-    chip('cust-kind','retail','عملاء عادي (' + qty(db.customers.length - wsAll) + ')', kind === 'retail') +
+    chip('cust-kind','retail','عملاء عادي (' + qty(allVisible - wsAll) + ')', kind === 'retail') +
     chip('cust-kind','wholesale','عملاء جملة (' + qty(wsAll) + ')', kind === 'wholesale') +
     '</div></div>';
   if(ui.openCustomer) out += customerPanel(ui.openCustomer);
@@ -772,7 +787,8 @@ function viewCustomers(){
     var b = balance(c.id);
     var val = b > 0 ? money(b) : (b < 0 ? 'ليه ' + money(-b) : 'مسدد');
     out += '<button class="row" data-act="open-customer" data-id="' + c.id + '">' +
-      '<span class="main"><span class="name">' + esc(c.name) + '</span><span class="detail">' + esc(c.phone || 'من غير رقم') + '</span></span>' +
+      '<span class="main"><span class="name">' + esc(c.name) + '</span><span class="detail">' + esc(c.phone || 'من غير رقم') +
+        (amOwner() ? ' · ' + (custRep(c) ? esc(repNameByUid(custRep(c))) : 'مشترك') : '') + '</span></span>' +
       '<span class="val' + (b > 0 ? '' : ' quiet') + '">' + val + '</span><span class="chev">‹</span></button>';
   });
   out += '</div>';
@@ -784,12 +800,16 @@ function customerForm(){
     '<label class="field"><span>اسم العميل</span><input type="text" id="cf-name" placeholder="مثال: محمود"></label>' +
     '<label class="field"><span>رقم الموبايل</span><input type="text" class="num" inputmode="tel" id="cf-phone" placeholder="01xxxxxxxxx"></label>' +
     (amOwner() ? '<label class="field"><span>حد الأجل (ج.م) — اختياري</span><input type="text" class="num" inputmode="decimal" id="cf-limit" placeholder="مثال: 500. فاضي = من غير حد"></label>' : '') +
+    (amOwner() && repsList().length ? '<div class="field"><span>العميل ده تابع لمين؟</span><div class="chips">' +
+      chip('cust-rep','','مشترك (كل المندوبين)', !ui.custRep) +
+      repsList().map(function(m){ return chip('cust-rep', m.uid, m.name || m.email || 'مندوب', ui.custRep === m.uid); }).join('') +
+      '</div></div>' : '') +
     '<p class="err" id="cf-err" style="display:none"></p>' +
     '<div class="actions"><button class="primary" data-act="save-customer">إضافة العميل</button></div></div>';
 }
 function customerPanel(id){
   var c = db.customers.filter(function(x){ return x.id === id; })[0];
-  if(!c) return '';
+  if(!c || !canSeeCustomer(c)) return '';
   var b = balance(c.id);
   var hist = db.sales.filter(function(s){ return s.customerId === c.id; }).map(function(s){
       return {id:s.id, saleId:s.id, at:s.at, label:'فاتورة' + (s.kind === 'wholesale' ? ' جملة' : '') + ' #' + saleNo(s) + ' · ' + qty(s.lines.reduce(function(a,l){ return a + (l.unit === 'carton' ? l.qty * (l.per || 50) : l.qty); },0)) + ' خرطوشة', amount:s.total, credit:false};
@@ -817,6 +837,10 @@ function customerPanel(id){
     out += '<p class="note">مفيش حد أجل متحدد للعميل ده.</p>';
   }
   if(amOwner()){
+    out += '<div class="field"><span>العميل ده تابع لمين؟</span><div class="chips">' +
+      chip('set-cust-rep','','مشترك (كل المندوبين)', !custRep(c)) +
+      repsList().map(function(m){ return chip('set-cust-rep', m.uid, m.name || m.email || 'مندوب', custRep(c) === m.uid); }).join('') +
+      '</div><p class="note">المشترك بيظهر لكل المندوبين. لو خليته لمندوب واحد، هو اللي هيشوفه ويبيع له.</p></div>';
     out += '<label class="field"><span>حد الأجل (ج.م) — لصاحب المحل فقط</span>' +
       '<input type="text" class="num" inputmode="decimal" id="cl-amount" value="' + (lim > 0 ? lim : '') + '" placeholder="اكتب المبلغ، أو 0 = من غير حد"></label>' +
       '<div class="actions"><button class="secondary" data-act="save-limit" data-id="' + c.id + '">حفظ حد الأجل</button></div>';
@@ -935,7 +959,7 @@ function statementSheet(c){
 }
 function viewStatement(){
   var c = db.customers.filter(function(x){ return x.id === ui.statementId; })[0];
-  if(!c){ ui.screen = 'customers'; return viewCustomers(); }
+  if(!c || !canSeeCustomer(c)){ ui.screen = 'customers'; return viewCustomers(); }
   var out = '<div class="sh-toolbar noprint">' +
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
     '<button class="primary" data-act="print">طباعة</button>' +
@@ -1004,7 +1028,7 @@ function viewSale(){
   }
   if(ui.creatingCustomer) out += customerForm();
   if(!c || ui.pickingCustomer){
-    var pickable = db.customers.filter(function(x){ return ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x); });
+    var pickable = db.customers.filter(function(x){ return canSeeCustomer(x) && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); });
     if(pickable.length){
       out += '<div>';
       pickable.forEach(function(x){
@@ -1215,7 +1239,7 @@ function viewReports(){
   var mode = ui.repMode === 'month' ? 'month' : 'day';
   var onlyMine = !amOwner();
   var out = '<h2>تقارير المبيعات</h2>';
-  if(onlyMine) out += '<p class="note">دي مبيعاتك انت بس، اللي اتسجلت من حسابك.</p>';
+  if(onlyMine) out += '<p class="note">مبيعاتك</p>';
   else out += '<div class="actions" style="margin:0 0 8px"><button class="secondary" data-act="open-team">سجل مبيعات المندوبين</button></div>';
   out += '<div class="tools" style="margin:0 0 6px"><div class="chips">' +
     chip('rep-mode','day','يوم', mode === 'day') +
@@ -1976,7 +2000,23 @@ document.addEventListener('click', function(ev){
     db.products = db.products.filter(function(p){ return p.id !== id; });
     ui.deleting = null; ui.editing = null; saveDB(); render();
   }
-  else if(act === 'new-customer'){ ui.creatingCustomer = true; render(); }
+  else if(act === 'cust-rep'){
+    /* بنغيّر الاختيار من غير ما نعيد رسم الفورم، عشان الاسم والرقم اللي اتكتبوا ما يتمسحوش */
+    ui.custRep = el.getAttribute('data-val') || '';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="cust-rep"]'), function(b){
+      b.setAttribute('aria-pressed', String((b.getAttribute('data-val') || '') === ui.custRep));
+    });
+  }
+  else if(act === 'set-cust-rep'){
+    if(!amOwner()) return;
+    var sc = db.customers.filter(function(x){ return x.id === id; })[0];
+    if(!sc) return;
+    sc.repUid = el.getAttribute('data-val') || '';
+    sc.repName = sc.repUid ? repNameByUid(sc.repUid) : '';
+    sc.updatedAt = Date.now();
+    syncRec('customers', sc); saveDB(); render();
+  }
+  else if(act === 'new-customer'){ ui.creatingCustomer = true; ui.custRep = ''; render(); }
   else if(act === 'new-customer-sale'){ ui.creatingCustomer = true; ui.pickingCustomer = false; render(); }
   else if(act === 'save-customer'){
     var wsCust = (ui.screen === 'customers') ? (ui.custKind === 'wholesale') : !!ui.wsMode;
@@ -1989,6 +2029,9 @@ document.addEventListener('click', function(ev){
     var clim = (amOwner() && climEl) ? parseNum(climEl.value) : 0;
     var nc = {id:cid, name:cname, phone:phone, debtLimit:(clim > 0 ? Math.round(clim*100)/100 : 0), createdAt:new Date().toISOString(), updatedAt:Date.now()};
     if(wsCust) nc.kind = 'wholesale';
+    /* العميل بيتبع مندوب واحد: المندوب بيسجل نفسه، وصاحب المحل بيختار (أو يسيبه مشترك) */
+    nc.repUid = amOwner() ? (ui.custRep || '') : myUid();
+    if(nc.repUid) nc.repName = repNameByUid(nc.repUid);
     db.customers.push(nc); syncRec('customers', nc);
     ui.creatingCustomer = false;
     if(ui.screen === 'sale'){ ui.saleCustomer = cid; ui.pickingCustomer = false; }
