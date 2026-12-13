@@ -170,6 +170,7 @@ table.sh-lines td.n,table.sh-lines th.n{text-align:left;font-variant-numeric:tab
 .sh-tot.big{font-weight:700;font-size:1.12em}
 .sh-tot span:last-child{direction:ltr;unicode-bidi:embed}
 .sh-foot{text-align:center;margin-top:8px;font-size:.92em}
+.sh-legend{margin-top:3px;font-size:.82em;color:#444;letter-spacing:.2px}
 .sh-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px}
 .seg{display:inline-flex;border:1px solid var(--hair);border-radius:6px;overflow:hidden}
 .seg button{min-height:42px;padding:0 14px;border:0;background:#fff;font:inherit;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
@@ -245,13 +246,16 @@ function normalize(raw){
       var stock = num(p.stock);
       var hasBase = p.base !== undefined && p.base !== null && p.base !== '';
       return {id:String(p.id), name:String(p.name), price:num(p.price), stock:stock,
-        base: hasBase ? num(p.base) : stock, baseAt: String(p.baseAt || ''), updatedAt: num(p.updatedAt)};
+        base: hasBase ? num(p.base) : stock, baseAt: String(p.baseAt || ''), updatedAt: num(p.updatedAt),
+        per: num(p.per), cartonPrice: num(p.cartonPrice), wsPrice: num(p.wsPrice)};
     }),
-    customers: raw.customers.map(function(c){ return {id:String(c.id), name:String(c.name), phone:String(c.phone||''), createdAt:String(c.createdAt||new Date().toISOString()), updatedAt:num(c.updatedAt)}; }),
+    customers: raw.customers.map(function(c){ return {id:String(c.id), name:String(c.name), phone:String(c.phone||''), createdAt:String(c.createdAt||new Date().toISOString()), updatedAt:num(c.updatedAt),
+      kind: String(c.kind || 'retail'), debtLimit: num(c.debtLimit), repUid: String(c.repUid || '')}; }),
     sales: (Array.isArray(raw.sales)?raw.sales:[]).map(function(s){
       return {id:String(s.id), customerId:String(s.customerId), at:String(s.at), total:num(s.total), no:num(s.no), paid:num(s.paid),
-        rep:String(s.rep||''), updatedAt:num(s.updatedAt),
-        lines:(Array.isArray(s.lines)?s.lines:[]).map(function(l){ return {productId:String(l.productId), name:String(l.name), qty:num(l.qty), price:num(l.price)}; })};
+        rep:String(s.rep||''), updatedAt:num(s.updatedAt), kind:String(s.kind||''),
+        lines:(Array.isArray(s.lines)?s.lines:[]).map(function(l){ return {productId:String(l.productId), name:String(l.name), qty:num(l.qty), price:num(l.price),
+          unit:(l.unit === 'carton' ? 'carton' : 'single'), per: num(l.per)}; })};
     }),
     payments: (Array.isArray(raw.payments)?raw.payments:[]).map(function(p){
       return {id:String(p.id), customerId:String(p.customerId), at:String(p.at), amount:num(p.amount), saleId:p.saleId?String(p.saleId):null, rep:String(p.rep||''), updatedAt:num(p.updatedAt)};
@@ -912,11 +916,12 @@ function saleSheet(sale){
     '<div class="sh-sep"></div>' +
     '<table class="sh-lines"><thead><tr><th>الصنف</th><th class="n">كمية</th><th class="n">سعر</th><th class="n">إجمالي</th></tr></thead><tbody>';
   sale.lines.forEach(function(l){
-    var u = l.unit === 'carton' ? 'كرتونة' : 'خرطوشة';
+    var u = l.unit === 'carton' ? 'ك' : 'خ';
     var nm = esc(l.name);
     out += '<tr><td>' + nm + '</td><td class="n">' + qty(l.qty) + ' ' + u + '</td><td class="n">' + money(l.price) + '</td><td class="n">' + money(l.price * l.qty) + '</td></tr>';
   });
-  out += '</tbody></table><div class="sh-sep"></div>' +
+  out += '</tbody></table>' +
+    '<div class="sh-legend">خ = خرطوشة · ك = كرتونة</div><div class="sh-sep"></div>' +
     '<div class="sh-tot big"><span>الإجمالي</span><span>' + money(sale.total) + '</span></div>' +
     '<div class="sh-tot"><span>دفع مع الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
     '<div class="sh-tot"><span>الباقي على الحساب كله</span><span>' + money(Math.max(0, left)) + '</span></div>' +
