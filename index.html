@@ -484,7 +484,7 @@ function normalize(raw){
       var hasBase = p.base !== undefined && p.base !== null && p.base !== '';
       return {id:String(p.id), name:String(p.name), price:num(p.price), stock:stock,
         base: hasBase ? num(p.base) : stock, baseAt: String(p.baseAt || ''), updatedAt: num(p.updatedAt),
-        per: num(p.per), cartonPrice: num(p.cartonPrice), wsPrice: num(p.wsPrice)};
+        per: num(p.per), cartonPrice: num(p.cartonPrice), wsPrice: num(p.wsPrice), cost: num(p.cost)};
     }),
     customers: raw.customers.map(function(c){ return {id:String(c.id), name:String(c.name), phone:String(c.phone||''), createdAt:String(c.createdAt||new Date().toISOString()), updatedAt:num(c.updatedAt),
       kind: String(c.kind || 'retail'), debtLimit: num(c.debtLimit), repUid: String(c.repUid || ''),
@@ -1070,6 +1070,12 @@ function viewSupply(){
 function lineUnitsOf(l){ return l.unit === 'carton' ? num(l.qty) * (num(l.per) || 50) : num(l.qty); }
 /* متوسط سعر الشراء للوحدة الواحدة من التوريدات اللي اتسجل فيها سعر */
 function unitCostOf(productId){
+  /* سعر الشراء المكتوب في الصنف هو اللي بيمشي؛ لو فاضي بنرجع لمتوسط التوريدات */
+  var pp = db.products.filter(function(x){ return x.id === productId; })[0];
+  if(pp && num(pp.cost) > 0) return num(pp.cost);
+  return supplyAvgCost(productId);
+}
+function supplyAvgCost(productId){
   var q = 0, c = 0;
   db.moves.forEach(function(m){
     if(m.productId !== productId || m.kind !== 'supply') return;
@@ -1077,6 +1083,15 @@ function unitCostOf(productId){
     if(n > 0 && k > 0){ q += n; c += n * k; }
   });
   return q > 0 ? c / q : 0;
+}
+function stockCostValue(){
+  var known = 0, unknown = 0;
+  db.products.forEach(function(p){
+    var st = Math.max(0, stockOf(p));
+    var uc = unitCostOf(p.id);
+    if(uc > 0) known += uc * st; else if(st > 0) unknown++;
+  });
+  return {value:known, unknown:unknown};
 }
 function profitRangeOf(){ return (ui.profitRange === 'day' || ui.profitRange === 'all') ? ui.profitRange : 'month'; }
 function inProfitRange(iso, range){
@@ -1127,7 +1142,7 @@ function viewProfit(){
   out += '<div class="stats"><div class="stat"><span>اشتريت في الفترة</span><b>' + money(bought) + '</b></div>' +
     '<div class="stat"><span>أصناف من غير سعر شراء</span><b>' + qty(missingCount) + '</b></div></div>';
   if(missingCount){
-    out += '<p class="banner bad">' + qty(missingCount) + ' صنف اتباع من غير سعر شراء مسجل، فالربح طالع أعلى من الحقيقة. سجل سعر الشراء من «التوريد» وهيتحسب لوحده.</p>';
+    out += '<p class="banner bad">' + qty(missingCount) + ' صنف اتباع من غير سعر شراء مسجل، فالربح طالع أعلى من الحقيقة. سجل سعر الشراء من «التوريد» أو من تعديل الصنف وهيتحسب لوحده.</p>';
   }
   var rows = Object.keys(byProduct).map(function(k){ return byProduct[k]; })
     .sort(function(a,b){ return (b.rev - b.cost) - (a.rev - a.cost); });
@@ -1138,7 +1153,7 @@ function viewProfit(){
       '<span class="v' + (b.known && b.rev - b.cost < 0 ? ' red' : '') + '">' + (b.known ? money(b.rev - b.cost) : '—') + '</span></div>';
   });
   out += '</div>';
-  out += '<p class="note">الربح = سعر البيع ناقص تكلفة البضاعة اللي اتباعت (بمتوسط سعر الشراء اللي سجلته في التوريد). المشتريات اللي لسه في المخزن مش بتتخصم من الربح.</p>';
+  out += '<p class="note">الربح = سعر البيع ناقص تكلفة البضاعة اللي اتباعت (بسعر الشراء المكتوب في الصنف، ولو فاضي بمتوسط سعر الشراء اللي سجلته في التوريد). المشتريات اللي لسه في المخزن مش بتتخصم من الربح.</p>';
   return out;
 }
 
@@ -1159,7 +1174,12 @@ function viewStore(){
   if(ui.editing) out += productPanel();
   if(ui.deleting) out += deletePanel(ui.deleting);
   out += '<div class="stats"><div class="stat"><span>أصناف</span><b>' + qty(db.products.length) + '</b></div>' +
-         '<div class="stat"><span>قيمة المخزون</span><b>' + money(stockValue()) + '</b></div></div>';
+         '<div class="stat"><span>قيمة المخزون (بسعر البيع)</span><b>' + money(stockValue()) + '</b></div></div>';
+  if(amOwner()){
+    var scv = stockCostValue();
+    out += '<div class="stats"><div class="stat"><span>قيمة المخزون بسعر الشراء</span><b>' + money(scv.value) + '</b></div>' +
+      '<div class="stat"><span>أصناف من غير سعر شراء</span><b>' + qty(scv.unknown) + '</b></div></div>';
+  }
   if(!ui.editing && amOwner()) out += '<div class="actions"><button class="secondary" data-act="new-product">إضافة صنف جديد</button></div>';
   if(missing) out += '<p class="note">' + qty(missing) + ' صنف لسه من غير سعر.' + (amOwner() ? ' دوس «تعديل» قصاده وحط السعر والكمية.' : '') + '</p>';
   out += '<div class="tools" style="margin-top:14px"><div class="chips">' +
@@ -1220,10 +1240,16 @@ function productPanel(){
   var name = editing ? editing.name : '';
   var price = editing && editing.price ? editing.price : '';
   var stock = editing ? stockOf(editing) : '';
+  var costVal = editing && num(editing.cost) > 0 ? fmtQ(editing.cost) : '';
+  var supAvg = editing ? supplyAvgCost(editing.id) : 0;
+  var costNote = '<p class="note" style="margin:-6px 0 10px">سعر الشراء للخرطوشة الواحدة. الرقم اللي هنا هو اللي بيتحسب بيه صافي الربح وقيمة المخزون بسعر الشراء لكل الكمية.' +
+    (supAvg > 0 ? ' لو سيبته فاضي بيتحسب بمتوسط التوريدات (' + money(supAvg) + ').' : ' لو سيبته فاضي الصنف بيتعد «من غير سعر شراء».') + '</p>';
   return '<div class="panel"><div class="head"><b>' + (editing ? 'تعديل الصنف' : 'صنف جديد') + '</b>' +
     '<button class="close" data-act="close-panel" aria-label="إغلاق">×</button></div>' +
-    '<div class="fieldrow"><label class="field wide"><span>اسم الصنف</span><input type="text" id="pf-name" value="' + esc(name) + '" placeholder="كليوباترا كينج"></label>' +
-    '<label class="field"><span>السعر (ج.م)</span><input type="text" class="num" inputmode="decimal" id="pf-price" value="' + price + '" placeholder="0"></label></div>' +
+    '<label class="field"><span>اسم الصنف</span><input type="text" id="pf-name" value="' + esc(name) + '" placeholder="كليوباترا كينج"></label>' +
+    '<div class="fieldrow"><label class="field"><span>سعر الشراء (ج.م)</span><input type="text" class="num" inputmode="decimal" id="pf-cost" value="' + costVal + '" placeholder="' + (supAvg > 0 ? fmtQ(supAvg) : '0') + '"></label>' +
+    '<label class="field"><span>سعر البيع (ج.م)</span><input type="text" class="num" inputmode="decimal" id="pf-price" value="' + price + '" placeholder="0"></label></div>' +
+    costNote +
     '<label class="field"><span>الكمية في المخزن (بالخرطوشة)</span><input type="text" class="num" inputmode="numeric" id="pf-stock" value="' + stock + '" placeholder="0"></label>' +
     '<div class="fieldrow"><label class="field"><span>عدد الخراطيش في الكرتونة</span><input type="text" class="num" inputmode="numeric" id="pf-per" value="' + (editing && editing.per ? editing.per : 50) + '" placeholder="50"></label>' +
     '<label class="field"><span>سعر الكرتونة (ج.م)</span><input type="text" class="num" inputmode="decimal" id="pf-carton" value="' + (editing && editing.cartonPrice ? editing.cartonPrice : '') + '" placeholder="فاضي = مفيش بيع بالكرتونة"></label></div>' +
@@ -2911,6 +2937,8 @@ document.addEventListener('click', function(ev){
     var carIn = carEl ? Math.max(0, parseNum(carEl.value) || 0) : 0;
     var wsEl = document.getElementById('pf-ws');
     var wsIn = wsEl ? Math.max(0, parseNum(wsEl.value) || 0) : 0;
+    var costEl2 = document.getElementById('pf-cost');
+    var costIn2 = costEl2 ? Math.max(0, parseNum(costEl2.value) || 0) : 0;
     if(!nm){ showErr('pf-err','اكتب اسم الصنف الأول.'); return; }
     var priceIn = Math.max(0, pr||0);
     var qtyIn = Math.round(Math.max(0, st||0));
@@ -2918,7 +2946,7 @@ document.addEventListener('click', function(ev){
       var npId = uid('p');
       var np = {id:npId, name:nm, price:priceIn, stock:qtyIn, base:qtyIn, baseAt:new Date().toISOString(), updatedAt:Date.now(),
                 per:(perIn > 0 ? perIn : 50), cartonPrice:(carIn > 0 ? Math.round(carIn*100)/100 : 0),
-                wsPrice:(wsIn > 0 ? Math.round(wsIn*100)/100 : 0)};
+                wsPrice:(wsIn > 0 ? Math.round(wsIn*100)/100 : 0), cost:(costIn2 > 0 ? Math.round(costIn2*100)/100 : 0)};
       db.products.push(np); syncRec('products', np); ui.focusProduct = np.id;
     } else {
       var cur = db.products.filter(function(p){ return p.id === ui.editing; })[0];
@@ -2928,6 +2956,7 @@ document.addEventListener('click', function(ev){
         cur.per = (perIn > 0 ? perIn : 50);
         cur.cartonPrice = (carIn > 0 ? Math.round(carIn*100)/100 : 0);
         cur.wsPrice = (wsIn > 0 ? Math.round(wsIn*100)/100 : 0);
+        cur.cost = (costIn2 > 0 ? Math.round(costIn2*100)/100 : 0);
         if(diff){ var mvd = addMove(cur.id, diff, 'adjust', 'جرد'); syncRec('moves', mvd); }
         syncRec('products', cur);
       }
@@ -2968,6 +2997,7 @@ document.addEventListener('click', function(ev){
     var noteTxt = (byCarton ? 'توريد ' + qty(Math.round(sq)) + ' كرتونة' : '') + (sn ? (byCarton ? ' · ' : '') + sn : '');
     var mv = addMove(id, addUnits, 'supply', noteTxt, '', unitCost);
     if(mv) syncRec('moves', mv);
+    if(unitCost > 0){ supP.cost = Math.round(unitCost*100)/100; supP.updatedAt = Date.now(); syncRec('products', supP); }
     /* سعر البيع: لو اتغير بيتحفظ في الصنف */
     if(priceIn && priceIn > 0){
       if(byCarton && Math.abs(num(supP.cartonPrice) - priceIn) > 0.004){ supP.cartonPrice = Math.round(priceIn*100)/100; supP.updatedAt = Date.now(); syncRec('products', supP); }
