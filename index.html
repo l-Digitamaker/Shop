@@ -7,7 +7,7 @@
      Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<meta name="theme-color" content="#0f8a45">
+<meta name="theme-color" content="#f4f2fa">
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -414,6 +414,13 @@ label.field{margin:0 0 16px}
 .stat b{font-size:20px;color:var(--ink)}
 .stats{gap:12px}
 .mrow{min-height:68px}
+
+/* شريط الإشعارات بلون الصفحة، والهيدر والتبويبات كارت واحد متدوّر */
+:root{--sbar:max(env(safe-area-inset-top, 0px), 26px)}
+body{padding-top:var(--sbar)}
+.topbar{margin:0;border-radius:20px 20px 0 0;padding:16px 16px 14px;box-shadow:none}
+nav{margin:0 0 14px;border-radius:0 0 20px 20px;top:var(--sbar);box-shadow:0 5px 10px -6px rgba(15,60,30,.22)}
+@media print{body{padding-top:0 !important}}
 
 </style>
 </head>
