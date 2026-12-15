@@ -193,6 +193,14 @@ table.sh-lines td.n,table.sh-lines th.n{text-align:left;font-variant-numeric:tab
 .seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
 /* ===== بحث وفرز وطباعة بلوتوث ===== */
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+/* زرار الرجوع لقايمة إدارة، فوق كل شاشة فرعية */
+.backbar{display:flex;margin:0 0 2px}
+.backbar button{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;
+  border:1px solid var(--gline);border-radius:10px;background:#fff;color:var(--g2d);cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+.backbar button:active{background:var(--gwash)}
+.backbar svg{flex:none;display:block}
+.backbar+h2{margin-top:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{min-height:40px;padding:0 12px;border:1px solid var(--hair);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;
   color:var(--ink2);cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
@@ -205,14 +213,19 @@ canvas.receiptprev{width:100%;max-width:300px;border:1px solid var(--hair);borde
 
 @media print{
   html,body{background:#fff !important}
-  h1,.fact,.intro,#nav,#banner,footer,.sh-toolbar,.noprint,.files-chrome,.salebar,.undobar{display:none !important}
+  .topbar,h1,.fact,.intro,#nav,#banner,footer,#undo,.sh-toolbar,.noprint,.files-chrome,.salebar,.undobar{display:none !important}
   .wrap,main,#app{padding:0 !important;margin:0 !important;max-width:none !important;width:auto !important;box-shadow:none !important;border:0 !important}
   .sheet{border:0 !important;border-radius:0 !important;margin:0 !important;box-shadow:none !important;max-width:none !important}
-  .sheet.s80{width:auto !important;padding:0 !important;font-size:10.5px !important}
-  .sheet.s58{width:auto !important;padding:0 !important;font-size:9.5px !important}
+  .sheet.s80{width:72mm !important;padding:0 !important}
+  .sheet.s58{width:48mm !important;padding:0 !important}
   .sheet.sa4{width:auto !important;padding:0 !important}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* الطباعة من الموبايل: لو لوحة الطباعة مليانة، بنطبعها هي لوحدها */
+  body.printdoc #app,body.printdoc #banner,body.printdoc #undo,body.printdoc footer,body.printdoc .topbar,body.printdoc #nav{display:none !important}
+  body.printdoc #printdoc{display:block !important}
+  body.printdoc #printdoc .sheet{width:auto !important;padding:0 !important;border:0 !important;border-radius:0 !important;margin:0 !important;max-width:none !important;box-shadow:none !important}
 }
+#printdoc{display:none}
 
 /* ===== الشكل الجديد: هيدر أخضر، خلفية لافندر، كروت بيضا بحدود خضرا ===== */
 :root{
@@ -420,7 +433,8 @@ label.field{margin:0 0 16px}
 body{padding-top:var(--sbar)}
 .topbar{margin:0;border-radius:20px 20px 0 0;padding:16px 16px 14px;box-shadow:none}
 nav{margin:0 0 14px;border-radius:0 0 20px 20px;top:var(--sbar);box-shadow:0 5px 10px -6px rgba(15,60,30,.22)}
-@media print{body{padding-top:0 !important}}
+/* الـ40px اللي تحت الصفحة كانوا بيخلوا الفاتورة تطلع على ورقتين */
+@media print{html,body{padding:0 !important}}
 
 </style>
 </head>
@@ -439,6 +453,7 @@ nav{margin:0 0 14px;border-radius:0 0 20px 20px;top:var(--sbar);box-shadow:0 5px
   </nav>
   <div id="banner"></div>
   <div id="app"></div>
+  <div id="printdoc" aria-hidden="true"></div>
   <div id="undo" class="undobar" hidden></div>
   <footer>البيع لمن هم فوق 18 سنة. البيانات بتتخزن على الجهاز اللي فاتح الملف ده.</footer>
 </div>
@@ -491,7 +506,7 @@ function normalize(raw){
       prices: normPrices(c.prices)}; }),
     sales: (Array.isArray(raw.sales)?raw.sales:[]).map(function(s){
       return {id:String(s.id), customerId:String(s.customerId), at:String(s.at), total:num(s.total), no:num(s.no), paid:num(s.paid),
-        rep:String(s.rep||''), repUid:String(s.repUid||''), updatedAt:num(s.updatedAt), kind:String(s.kind||''),
+        rep:String(s.rep||''), repUid:String(s.repUid||''), editedAt:String(s.editedAt||''), updatedAt:num(s.updatedAt), kind:String(s.kind||''),
         lines:(Array.isArray(s.lines)?s.lines:[]).map(function(l){ return {productId:String(l.productId), name:String(l.name), qty:num(l.qty), price:num(l.price),
           unit:(l.unit === 'carton' ? 'carton' : 'single'), per: num(l.per)}; })};
     }),
@@ -754,24 +769,92 @@ function printGeom(size){
   if(size === '80') return {w:80, mx:4, my:2, sheet:72};
   return null;
 }
-function setPageSize(size){
+function setPageSize(size, root){
   var st = document.getElementById('pagesize');
   if(!st){ st = document.createElement('style'); st.id = 'pagesize'; document.head.appendChild(st); }
   if(size === 'a4'){ st.textContent = '@page{size:A4;margin:12mm}'; return; }
   var g = printGeom(size);
-  var sh = document.querySelector('.sheet');
+  var sh = (root || document).querySelector('.sheet');
   var mm = 180;
   if(sh){
-    /* نقيس الطول بعد ما نحط عرض الورق الحقيقي، وإلا الفاتورة هتطلع أطول من اللازم وورق كتير يضيع */
+    /* نقيس الطول بعد ما نحط عرض الورق الحقيقي، وإلا الفاتورة هتطلع أطول من اللازم وورق كتير يضيع.
+       ولو الورقة في لوحة الطباعة المخفية، بنوريها بره الشاشة لحظة القياس وبعدين نخفيها تاني،
+       لأن المخفي ملهوش طول والمقاس بيطلع ٤٠ مم والفاتورة تتقص. */
     var w0 = sh.style.width, p0 = sh.style.padding;
+    var hidden = root && root.id === 'printdoc' && window.getComputedStyle(root).display === 'none';
+    if(hidden){ root.style.cssText = 'display:block;position:absolute;left:-9999px;top:0;width:' + g.sheet + 'mm'; }
     sh.style.width = g.sheet + 'mm';
     sh.style.padding = '0';
     mm = sh.getBoundingClientRect().height * 25.4 / 96;
     sh.style.width = w0;
     sh.style.padding = p0;
+    if(hidden) root.style.cssText = '';
   }
-  var h = Math.min(1000, Math.max(40, Math.round(mm + 2 * g.my + 3)));
+  /* 8 مم زيادة أمان: لو الطول اتحسب أقل من الحقيقة الفاتورة بتتقطع أو تطلع على ورقة تانية */
+  var h = Math.min(1000, Math.max(40, Math.round(mm + 2 * g.my + 8)));
   st.textContent = '@page{size:' + g.w + 'mm ' + h + 'mm;margin:' + g.my + 'mm ' + g.mx + 'mm}';
+}
+
+/* =========================================================================
+   الطباعة من الموبايل: قايمة الطباعة بتاعة النظام (كروم على أندرويد)
+   ========================================================================= */
+var PS_KEY = 'shop-papersize-v1';
+function savePaper(size){
+  ui.printSize = size === '58' ? '58' : (size === 'a4' ? 'a4' : '80');
+  try{ window.localStorage.setItem(PS_KEY, ui.printSize); }catch(e){}
+}
+function paperLabel(){
+  if(ui.printSize === '58') return 'رول 58 مم';
+  if(ui.printSize === 'a4') return 'A4';
+  return 'رول 80 مم';
+}
+/* بنحط الورقة اللي هتتطبع في لوحة مخفية على الشاشة وظاهرة في الطباعة بس،
+   عشان نطبع من أي شاشة (زي كارت تأكيد الطباعة) مش بس من شاشة الفاتورة. */
+function printDocFill(html, size, kind){
+  var box = document.getElementById('printdoc');
+  if(!box) return false;
+  box.innerHTML = html;
+  box.setAttribute('data-kind', kind || 'doc');
+  document.body.classList.add('printdoc');
+  setPageSize(size || ui.printSize, box);
+  return true;
+}
+function printDocEmpty(){
+  var box = document.getElementById('printdoc');
+  if(box){ box.innerHTML = ''; box.removeAttribute('data-kind'); }
+  document.body.classList.remove('printdoc');
+  setPageSize(ui.printSize);
+}
+function phonePrintNow(){
+  try{ window.print(); }
+  catch(e){ alertBox('المتصفح ده مش بيدعم الطباعة من الصفحة. افتح البرنامج من كروم على أندرويد وجرّب تاني.'); }
+}
+function phonePrintSale(sale){
+  if(!sale) return false;
+  printDocFill(saleSheet(sale), ui.printSize, 'sale');
+  phonePrintNow();
+  return true;
+}
+function phonePrintTest(){
+  printDocFill(testSheet(), ui.printSize, 'test');
+  phonePrintNow();
+}
+function testSheet(){
+  var now = new Date().toISOString();
+  return '<div class="sheet s' + ui.printSize + '">' + sheetHead('تجربة طباعة') +
+    '<div class="sh-meta">' +
+      '<div><span>الطريقة</span><b>الطباعة من الموبايل</b></div>' +
+      '<div><span>التاريخ</span><b>' + fullDate(now) + ' · ' + timeLabel(now) + '</b></div>' +
+      '<div><span>مقاس الورق</span><b>' + paperLabel() + '</b></div>' +
+    '</div><div class="sh-sep"></div>' +
+    '<table class="sh-lines"><thead><tr><th>الصنف</th><th class="n">كمية</th><th class="n">سعر</th><th class="n">إجمالي</th></tr></thead><tbody>' +
+      '<tr><td>مارلبورو أحمر</td><td class="n">1 ك</td><td class="n">' + money(560) + '</td><td class="n">' + money(560) + '</td></tr>' +
+      '<tr><td>إل إم أزرق</td><td class="n">3 خ</td><td class="n">' + money(45) + '</td><td class="n">' + money(135) + '</td></tr>' +
+    '</tbody></table>' +
+    '<div class="sh-legend">خ = خرطوشة · ك = كرتونة</div><div class="sh-sep"></div>' +
+    '<div class="sh-tot big"><span>الإجمالي</span><span>' + money(695) + '</span></div>' +
+    '<div class="sh-sep"></div>' +
+    '<div class="sh-foot">لو السطور دي طلعت واضحة ومش مقصوصة من الجناب، الطباعة من الموبايل شغالة على المقاس ده.</div></div>';
 }
 function renderBanner(){
   var extra = (window.SYNC && window.SYNC.banner) ? window.SYNC.banner() : '';
@@ -783,6 +866,35 @@ function renderBanner(){
   }
 }
 
+var PP_KEY = 'shop-printpending-v1';
+function ppSet(id){
+  ui.printPending = id || null;
+  try{ if(id) window.localStorage.setItem(PP_KEY, id); else window.localStorage.removeItem(PP_KEY); }catch(e){}
+}
+function ppCard(sale){
+  var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
+  var sent = ui.printState === 'sent';
+  var out = '<div class="stephd"><span class="sn done">✓</span><b>فاتورة #' + qty(saleNo(sale)) + ' اتسجلت</b></div>';
+  out += '<div class="panel"><div class="paytotal" style="margin:0 0 10px"><span>' + esc(c ? c.name : 'عميل') + '</span><b>' + money(sale.total) + '</b></div>';
+  out += '<p class="note" style="font-size:15px;font-weight:700;color:var(--ink)">' + (sent ? 'اتبعتت للطابعة. الورقة طلعت؟' : 'لازم تتأكد إن الفاتورة اتطبعت قبل ما تكتب فاتورة جديدة.') + '</p>';
+  if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
+  out += '<div class="actions">' +
+    '<button class="primary" data-act="pend-confirm">أيوه طلعت، فاتورة جديدة</button></div>';
+  out += '<div class="actions">' +
+    '<button class="secondary" data-act="pend-print-phone" data-id="' + sale.id + '">اطبع من الموبايل</button>' +
+    (btSupported() ? '<button class="secondary" data-act="pend-print"' + (bt.busy ? ' disabled' : '') + '>' + (sent ? 'اطبع تاني بلوتوث' : 'اطبع بلوتوث') + '</button>' : '') +
+    '</div>';
+  out += '<p class="note">الورق: <b>' + paperLabel() + '</b> · تغييره من «إدارة ← الطابعة».</p>';
+  out += '<div class="actions"><button class="ghost" data-act="pend-print-normal" data-id="' + sale.id + '">شوف الفاتورة</button></div>';
+  out += '<div class="actions"><button class="ghost" data-act="pend-skip">مش هطبع الفاتورة دي</button></div></div>';
+  return out;
+}
+function ppSale(){
+  if(!ui.printPending) return null;
+  var sl = db.sales.filter(function(x){ return x.id === ui.printPending; })[0];
+  if(!sl){ ppSet(null); return null; }
+  return sl;
+}
 var _lastScreen = null, _lastPanel = '';
 /* مفتاح الفتح/القفل للوحات: لو اتغير نرجّع لأول الصفحة، ولو زي ما هو نفضل مكاننا */
 function panelKey(){
@@ -812,7 +924,7 @@ function render(){
   /* المندوب مالوش دعوة بالمخزن ولا بالتوريد ولا بالربح */
   var storeTab = nav.querySelector('[data-screen="store"]');
   if(!amOwner()){
-    if(ui.screen === 'store' || ui.screen === 'supply' || ui.screen === 'profit' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign' || ui.screen === 'repperf' || ui.screen === 'monthend') ui.screen = 'sale';
+    if(ui.screen === 'store' || ui.screen === 'supply' || ui.screen === 'profit' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign' || ui.screen === 'repperf' || ui.screen === 'monthend' || ui.screen === 'paidit') ui.screen = 'sale';
     nav.classList.add('rep');
     if(storeTab) storeTab.style.display = 'none';
   } else {
@@ -841,9 +953,11 @@ function render(){
   else if(ui.screen === 'supply') app.innerHTML = viewSupply();
   else if(ui.screen === 'profit') app.innerHTML = viewProfit();
   else if(ui.screen === 'repperf') app.innerHTML = viewRepPerf();
+  else if(ui.screen === 'printer') app.innerHTML = viewPrinter();
+  else if(ui.screen === 'paidit') app.innerHTML = viewPaidEdit();
   else if(ui.screen === 'monthend') app.innerHTML = viewMonthEnd();
   else app.innerHTML = viewSummary();
-  document.body.classList.toggle('hassalebar', ui.screen === 'sale' && !ui.done);
+  document.body.classList.toggle('hassalebar', ui.screen === 'sale' && !ui.done && !ui.printPending);
   renderUndo();
   window.scrollTo(0, Math.max(0, targetY));
   /* المتصفح بيعمل "تثبيت" للتمرير بعد تغيير المحتوى، فبنعيد التثبيت بعد الرسم */
@@ -857,6 +971,8 @@ function render(){
     if(fp){ var row = fp.closest('.prow') || fp; row.scrollIntoView({block:'center'}); }
     ui.focusProduct = null;
   }
+  var pdb = document.getElementById('printdoc');
+  if(pdb && pdb.getAttribute('data-kind') === 'test' && ui.screen !== 'printer') printDocEmpty();
   paintPreview();
 }
 
@@ -878,6 +994,7 @@ function manageIcon(kind){
     reports:'<path d="M4 20V11"/><path d="M10 20V4"/><path d="M16 20v-6"/><path d="M21 20H2"/>',
     profit:'<path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v6h-6"/>',
     assign:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 11a3 3 0 1 0 0-6"/><path d="M21 20c0-2.4-1.3-4.4-3.3-5.4"/>',
+    printer:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     summary:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/>'
   };
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (p[kind] || '') + '</svg>';
@@ -888,6 +1005,12 @@ function mRow(screen, icon, label, detail){
     '<span class="mlab">' + label + (detail ? '<span class="mdet">' + detail + '</span>' : '') + '</span>' +
     '<span class="mchev">‹</span></button>';
 }
+function backBar(){
+  /* سهم صغير لوحده فوق الشاشة، بيرجع لقايمة إدارة */
+  return '<div class="backbar"><button data-act="back-manage" aria-label="رجوع" title="رجوع">' +
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>' +
+    '</button></div>';
+}
 function viewManage(){
   var owner = amOwner();
   var out = '<h2>إدارة</h2>';
@@ -897,16 +1020,90 @@ function viewManage(){
   g1 += mRow('accounts','accounts','الحسابات','كل عميل ورصيده');
   g1 += mRow('reports','reports','التقارير','مبيعات اليوم والشهر');
   if(owner) g1 += mRow('profit','profit','صافي الربح','البيع ناقص تكلفة البضاعة');
+  if(owner) g1 += mRow('paidit','accounts','تعديل فاتورة قديمة','تعديل الأصناف والكميات والمدفوع');
   if(owner) g1 += mRow('repperf','assign','أداء المندوبين','كل واحد باع كام وحصّل كام');
   if(owner) g1 += mRow('monthend','accounts','كشوف آخر الشهر','كشف لكل العملاء جاهز واتساب');
   out += '<div class="mgroup">' + g1 + '</div>';
   var g2 = '';
+  g2 += mRow('printer','printer','الطابعة','حفظ الطابعة الحرارية وتوصيلها');
   if(owner) g2 += mRow('assign','assign','توزيع','مين مسؤول عن مين');
   g2 += mRow('summary','summary','الملخص','مبيعات النهاردة والنسخة الاحتياطية');
   out += '<div class="mdiv"></div><div class="mgroup">' + g2 + '</div>';
   return out;
 }
 
+
+/* =========================================================================
+   تعديل مدفوع فاتورة قديمة (صاحب المحل بس)
+   ========================================================================= */
+function peUnits(l){ return l.unit === 'carton' ? num(l.qty) * (num(l.per) || 50) : num(l.qty); }
+function peDraftTotal(){
+  var d = ui.peDraft; if(!d) return 0;
+  return Math.round(d.lines.reduce(function(a,l){ return a + num(l.price) * num(l.qty); }, 0) * 100) / 100;
+}
+function peOpen(sale){
+  ui.peId = sale.id; ui.peMsg = ''; ui.peItemQ = '';
+  ui.peDraft = {paid: salePaid(sale),
+    lines: (sale.lines || []).map(function(l){ return {productId:l.productId, name:l.name, qty:num(l.qty), price:num(l.price), unit:(l.unit === 'carton' ? 'carton' : 'single'), per:num(l.per)}; })};
+}
+function viewPaidEdit(){
+  if(!amOwner()){ ui.screen = 'sale'; return viewSale(); }
+  var out = backBar() + '<h2>تعديل فاتورة قديمة</h2>';
+  if(ui.peMsg) out += '<p class="banner ok">' + esc(ui.peMsg) + '</p>';
+  var sale = ui.peId ? db.sales.filter(function(x){ return x.id === ui.peId; })[0] : null;
+  if(sale && !ui.peDraft) peOpen(sale);
+  if(sale){
+    var d = ui.peDraft;
+    var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
+    out += '<div class="banner bad" style="font-weight:700">أنت بتعدّل فاتورة قديمة: #' + qty(saleNo(sale)) + ' · ' + esc(c ? c.name : 'عميل') + ' · ' + shortDate(sale.at) +
+      '. التعديل بيغيّر المخزون ورصيد العميل والأرباح.</div>';
+    out += '<div class="panel"><div class="head"><b>الأصناف</b><button class="close" data-act="pe-close" aria-label="إغلاق">×</button></div>';
+    d.lines.forEach(function(l, ix){
+      out += '<div class="sline"><div class="sl-top"><span class="sl-name">' + esc(l.name) + (l.unit === 'carton' ? ' <span class="tagws">كرتونة</span>' : '') + '</span>' +
+        '<span class="sl-sum">' + money(num(l.price) * num(l.qty)) + '</span>' +
+        '<button class="sl-x" data-act="pe-line-del" data-id="' + ix + '" aria-label="شيل">×</button></div>' +
+        '<div class="sl-bot"><label class="sl-p"><span>الكمية</span><input class="num" data-act="pe-qty" data-id="' + ix + '" inputmode="decimal" value="' + fmtQ(l.qty) + '"></label>' +
+        '<label class="sl-p"><span>السعر</span><input class="num" data-act="pe-price" data-id="' + ix + '" inputmode="decimal" value="' + fmtQ(l.price) + '"></label></div></div>';
+    });
+    if(!d.lines.length) out += '<p class="empty">مفيش أصناف. ضيف صنف تحت.</p>';
+    var q = String(ui.peItemQ || '').trim();
+    out += '<label class="field" style="margin-top:12px"><span>إضافة صنف للفاتورة</span><input type="search" data-act="pe-item-q" value="' + esc(ui.peItemQ || '') + '" placeholder="دوّر على صنف"></label>';
+    if(q){
+      var found = db.products.filter(function(p){ return matches(p.name, q); }).slice(0, 8);
+      if(!found.length) out += '<p class="empty">مفيش صنف بالاسم ده.</p>';
+      out += '<div>';
+      found.forEach(function(p){
+        out += '<button class="row" data-act="pe-add" data-id="' + p.id + '"><span class="main"><span class="name">' + esc(p.name) + '</span>' +
+          '<span class="detail">' + money(p.price) + ' · المتاح ' + qty(stockOf(p)) + '</span></span><span class="chev">+</span></button>';
+      });
+      out += '</div>';
+    }
+    out += '<div class="paytotal" style="margin:14px 0 6px;flex-direction:column;align-items:flex-start;gap:2px"><span>إجمالي الفاتورة بعد التعديل</span><b id="pe-total">' + money(peDraftTotal()) + '</b></div>' +
+      '<p class="note" style="margin:0 0 10px">كانت: ' + money(sale.total) + '</p>' +
+      '<label class="field"><span>المدفوع على الفاتورة (ج.م)</span><input type="text" class="num" inputmode="decimal" data-act="pe-paid" id="pe-amount" value="' + fmtQ(d.paid) + '"></label>' +
+      '<p class="err" id="pe-err" style="display:none"></p>' +
+      '<div class="actions"><button class="primary" data-act="pe-save" data-id="' + sale.id + '">حفظ تعديل الفاتورة</button>' +
+      '<button class="ghost" data-act="pe-close">إلغاء</button></div></div>';
+    return out;
+  }
+  var q2 = String(ui.peQuery || '').trim();
+  out += '<p class="note">اختار الفاتورة اللي عايز تعدّلها. التعديل ده لصاحب المحل بس.</p>';
+  out += '<label class="field"><span>دوّر برقم الفاتورة أو اسم العميل</span><input type="search" data-act="pe-search" value="' + esc(ui.peQuery || '') + '" placeholder="مثال: 14 أو أحمد"></label>';
+  var list = db.sales.slice().sort(function(a,b){ return a.at < b.at ? 1 : -1; }).filter(function(x){
+    if(!q2) return true;
+    var c2 = db.customers.filter(function(y){ return y.id === x.customerId; })[0];
+    return String(saleNo(x)) === q2.replace('#','') || matches((c2 ? c2.name : '') + ' ' + saleNo(x), q2);
+  }).slice(0, 40);
+  if(!list.length) out += '<p class="empty">مفيش فواتير بالبحث ده.</p>';
+  out += '<div>';
+  list.forEach(function(x){
+    var c3 = db.customers.filter(function(y){ return y.id === x.customerId; })[0];
+    out += '<button class="row" data-act="pe-open" data-id="' + x.id + '"><span class="main"><span class="name">#' + saleNo(x) + ' · ' + esc(c3 ? c3.name : 'عميل') + (x.editedAt ? ' <span class="tagws">اتعدلت</span>' : '') + '</span>' +
+      '<span class="detail">' + shortDate(x.at) + ' · إجمالي ' + money(x.total) + ' · دفع ' + money(salePaid(x)) + '</span></span><span class="chev">‹</span></button>';
+  });
+  out += '</div>';
+  return out;
+}
 
 /* =========================================================================
    أداء المندوبين
@@ -941,7 +1138,7 @@ function viewRepPerf(){
   var list = repPerfRows(range);
   var sumT = list.reduce(function(a,r){ return a + r.total; }, 0);
   var sumC = list.reduce(function(a,r){ return a + r.collected; }, 0);
-  var out = '<h2>أداء المندوبين</h2>';
+  var out = backBar() + '<h2>أداء المندوبين</h2>';
   out += '<div class="tools" style="margin:0 0 6px"><div class="chips">' +
     chip('perf-range','day','النهارده', range === 'day') + chip('perf-range','month','الشهر ده', range === 'month') + chip('perf-range','all','الكل', range === 'all') + '</div></div>';
   out += '<div class="stats">' + repStat('إجمالي المبيعات', money(sumT)) + repStat('إجمالي التحصيل', money(sumC)) + '</div>';
@@ -1001,7 +1198,7 @@ function viewMonthEnd(){
   var only = ui.meOnly === 'all' ? 'all' : 'debt';
   var list = meList(m, only);
   var sent = meSentLoad();
-  var out = '<h2>كشوف آخر الشهر</h2>';
+  var out = backBar() + '<h2>كشوف آخر الشهر</h2>';
   out += '<label class="field"><span>الشهر</span><input type="month" data-act="me-month" value="' + esc(m) + '"></label>';
   out += '<div class="tools" style="margin:0 0 6px"><div class="chips">' +
     chip('me-only','debt','اللي عليهم فلوس', only === 'debt') + chip('me-only','all','كل اللي اتحرك', only === 'all') + '</div></div>';
@@ -1022,12 +1219,70 @@ function viewMonthEnd(){
 }
 
 /* =========================================================================
+   الطابعة (إدارة ← الطابعة)
+   ========================================================================= */
+function viewPrinter(){
+  var out = backBar() + '<h2>الطابعة</h2>';
+  var saved = !!(bt.deviceId || bt.name);
+  var scanOk = btScanAvailable();
+  /* الطباعة من الموبايل: شغالة على أي متصفح، مش محتاجة بلوتوث */
+  out += '<div class="panel"><div class="head"><b>الطباعة من الموبايل</b></div>' +
+    '<p class="note" style="margin:0 0 10px">دي الطباعة بقايمة الموبايل نفسه: نفس القايمة اللي بتطلع لما تطبع أي صفحة من كروم. البرنامج بيجهّز الفاتورة على مقاس الرول، وإنت تختار الطابعة من القايمة — أو «حفظ PDF» لو عايز تحتفظ بالفاتورة وتبعتها واتساب.</p>' +
+    '<div class="tools" style="margin:0 0 4px"><div class="chips">' +
+      chip('paper-size', '58', 'رول 58 مم', ui.printSize === '58') +
+      chip('paper-size', '80', 'رول 80 مم', ui.printSize === '80') +
+    '</div></div>' +
+    '<div class="actions"><button class="primary" data-act="phone-test">جرّب طباعة من الموبايل</button></div>' +
+    '<p class="note">جرّب ورقة تجربة الأول: لو طلعت مقصوصة من الجناب اختار المقاس الأصغر. ولو القايمة فيها اختيار مقاس ورق، اختار نفس المقاس اللي مختاره هنا.</p>' +
+    '<p class="note">بتشتغل مع أي طابعة الموبايل عارفها: طابعة واي فاي على نفس الشبكة، أو طابعة متضافة من إعدادات الموبايل. الطابعة البلوتوث الحرارية مش هتظهر في القايمة دي إلا لو الموبايل نفسه مسطّب لها خدمة طباعة — لو هي اللي عندك، استخدم «طباعة بلوتوث» تحت.</p>' +
+    '</div>';
+  if(!btSupported()){
+    out += '<div class="panel"><div class="head"><b>طباعة بلوتوث</b></div>' +
+      '<p class="note" style="margin:0">المتصفح ده مش بيدعم الطباعة البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد للبلوتوث، أو استخدم «الطباعة من الموبايل» فوق.</p></div>';
+    return out;
+  }
+  out += '<div class="panel"><div class="head"><b>بحث عن طابعات</b></div>' +
+    '<label class="field"><span>اسم الطابعة (اختياري، أول حروفه)</span><input type="search" data-act="bt-query" value="' + esc(ui.btQuery || '') + '" placeholder="مثال: RPP أو MTP أو POS"></label>' +
+    '<div class="actions"><button class="primary" data-act="bt-search"' + (bt.busy ? ' disabled' : '') + '>' + (ui.btScanning ? 'بندوّر...' : 'بحث عن طابعات') + '</button></div>' +
+    (scanOk
+      ? '<p class="note">هندوّر على الأجهزة القريبة حوالي 6 ثواني ونعرضها هنا بالاسم والإشارة، وإنت تدوس على الطابعة اللي عايزها وتتحفظ.</p>'
+      : '<p class="note">كروم مبيدّيش الصفحة قايمة بالأجهزة القريبة (قيد خصوصية من المتصفح)، فمفيش قايمة بحث جوه البرنامج نفسه. زرار «بحث عن طابعات» بيفتح قايمة البحث بتاعة كروم، بتدوّر وتعرض الطابعات القريبة، اختار منها وهتتحفظ وتتوصل على طول. لو كتبت أول حروف اسمها بتضيّق القايمة. الطابعات اللي اخترتها قبل كده بتظهر هنا تحت وتتوصل بدوسة.</p>');
+  if(ui.btFound && ui.btFound.length){
+    out += '<div>';
+    ui.btFound.forEach(function(f){
+      out += '<button class="row" data-act="bt-use" data-id="' + esc(f.id) + '"><span class="main"><span class="name">' + esc(f.name) + '</span>' +
+        '<span class="detail">' + (f.kind === 'known' ? 'سبق اختيارها' : (btSignalText(f.rssi) || 'قريبة')) + (f.rssi !== null && f.rssi !== undefined && f.kind === 'scan' ? ' · <bdi dir="ltr">' + f.rssi + ' dBm</bdi>' : '') + '</span></span>' +
+        '<span style="font-weight:700;color:var(--ink);text-decoration:underline">حفظ</span></button>';
+    });
+    out += '</div>';
+  }
+  out += '</div>';
+  out += '<div class="panel"><div class="paytotal" style="margin:0 0 8px"><span>الطابعة المحفوظة</span><b style="font-size:20px">' + (saved ? esc(bt.name || 'طابعة') : 'مفيش') + '</b></div>' +
+    '<p class="btstate">الحالة: <b>' + (btConnected() ? 'متوصلة وجاهزة' : (bt.busy ? 'بنوصل...' : 'مش متوصلة')) + '</b></p>' +
+    '<div class="actions">' +
+    '<button class="secondary" data-act="bt-pick"' + (bt.busy ? ' disabled' : '') + '>' + (saved ? 'اختار طابعة تانية من قايمة كروم' : 'اختار الطابعة من قايمة كروم') + '</button>' +
+    (saved ? '<button class="secondary" data-act="bt-reconnect"' + (bt.busy ? ' disabled' : '') + '>وصّل الطابعة المحفوظة</button>' : '') +
+    '<button class="secondary" data-act="bt-test"' + (bt.busy ? ' disabled' : '') + '>اطبع سطر تجربة</button>' +
+    '</div>' +
+    '<p class="note">اختار الطابعة مرة واحدة وهتتحفظ. بعد كده البرنامج بيوصل بيها لوحده وقت الطباعة وبيحاول يرجع يوصل لو اتقطعت، من غير ما تختارها تاني. لو المتصفح نسي صلاحيتها هيطلب منك تختارها مرة تانية.</p>';
+  out += '<div class="tools" style="margin-top:10px"><div class="chips">' +
+    chip('bt-width', '576', 'رول 80مم', bt.width === 576) +
+    chip('bt-width', '384', 'رول 58مم (مكن الكروت)', bt.width === 384) + '</div></div>';
+  out += '<div class="tools"><div class="chips">' +
+    chip('bt-lang', 'escpos', 'ESC/POS (فاتورة)', bt.lang !== 'tspl') +
+    chip('bt-lang', 'tspl', 'TSPL (استيكر)', bt.lang === 'tspl') + '</div></div>';
+  if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
+  if(saved) out += '<div class="actions" style="margin-top:12px"><button class="ghost dangertxt" data-act="bt-forget">نسيان الطابعة المحفوظة</button></div>';
+  out += '</div>';
+  return out;
+}
+/* =========================================================================
    التوريد (شاشة لوحدها)
    ========================================================================= */
 function viewSupply(){
   if(!amOwner()){ ui.screen = 'sale'; return viewSale(); }
   if(!ui.supply) ui.supply = {productId:null, query:''};
-  var out = '<h2>التوريد</h2>';
+  var out = backBar() + '<h2>التوريد</h2>';
   if(ui.supMsg){ out += '<p class="banner ok">' + esc(ui.supMsg) + '</p>'; }
   if(!ui.supply.productId){
     var need = db.products.filter(function(p){ return p.price > 0 && stockOf(p) <= 5; })
@@ -1122,7 +1377,7 @@ function viewProfit(){
     .reduce(function(a,m){ return a + num(m.qty) * num(m.cost); },0);
   var profit = rev - cogs;
   var pct = rev > 0 ? (profit / rev * 100) : 0;
-  var out = '<h2>صافي الربح</h2>';
+  var out = backBar() + '<h2>صافي الربح</h2>';
   out += '<div class="tools" style="margin:0 0 6px"><div class="chips">' +
     chip('profit-range','day','النهارده', range === 'day') +
     chip('profit-range','month','الشهر', range === 'month') +
@@ -1576,7 +1831,7 @@ function sheetHead(sub){
 }
 function sizeBar(){
   return '<div class="sh-toolbar noprint">' +
-    '<button class="primary" data-act="print">طباعة</button>' +
+    '<button class="primary" data-act="print">طباعة من الموبايل</button>' +
     '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
     '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
     '<button data-act="set-size" data-size="a4" aria-pressed="' + (ui.printSize === 'a4') + '">A4</button></span>' +
@@ -1618,7 +1873,7 @@ function viewInvoice(){
   var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
   var out = '<div class="sh-toolbar noprint">' +
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
-    '<button class="primary" data-act="print">طباعة</button>' +
+    '<button class="primary" data-act="print">طباعة من الموبايل</button>' +
     '<button class="secondary" data-act="bt-open">طباعة بلوتوث</button>' +
     '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
     '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
@@ -1629,10 +1884,7 @@ function viewInvoice(){
     '</div>';
   if(bt.panel) out += btPanel();
   out += saleSheet(sale);
-  out += '<div class="panel noprint"><div class="head"><b>دفع مع الفاتورة</b></div>' +
-    '<p class="note" style="margin:0 0 10px">لو العميل دفع جزء مع الفاتورة، اكتبه هنا وهيظهر في الفاتورة والرصيد.</p>' +
-    '<label class="field"><span>المدفوع (ج.م)</span><input type="text" class="num" inputmode="decimal" id="sale-paid" value="' + salePaid(sale) + '"></label>' +
-    '<div class="actions"><button class="primary" data-act="save-sale-paid" data-id="' + sale.id + '">حفظ المدفوع</button></div></div>';
+  out += '<p class="note noprint">المدفوع على الفاتورة دي: <b>' + money(salePaid(sale)) + '</b>.' + (sale.editedAt ? ' الفاتورة دي اتعدلت بعد التسجيل (' + shortDate(sale.editedAt) + ').' : '') + ' تعديل الفاتورة بعد تسجيلها (الأصناف أو المدفوع) من صاحب المحل بس، من «إدارة ← تعديل فاتورة قديمة».</p>';
   return out;
 }
 function statementSheet(c){
@@ -1667,7 +1919,7 @@ function viewStatement(){
   if(!c || !canSeeCustomer(c)){ ui.screen = 'customers'; return viewCustomers(); }
   var out = '<div class="sh-toolbar noprint">' +
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
-    '<button class="primary" data-act="print">طباعة</button>' +
+    '<button class="primary" data-act="print">طباعة من الموبايل</button>' +
     '<button class="secondary" data-act="bt-open">طباعة بلوتوث</button>' +
     '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
     '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
@@ -1923,6 +2175,8 @@ function viewSale(){
   var sum = cartSum();
   var units = cartUnits();
   var out = '';
+  var pendSale = ppSale();
+  if(pendSale) return ppCard(pendSale);
 
   if(ui.done){
     out += '<div class="banner ok" style="display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:6px">' +
@@ -2017,7 +2271,7 @@ function viewSale(){
   out += '<div class="salebar noprint">' +
     '<span class="sb-i"><b id="salebar-total">' + money(sum) + '</b>' +
     '<i id="salebar-sub">' + qty(lines.length) + ' صنف · ' + qty(units) + ' خرطوشة' + (c ? '' : ' · اختار العميل') + '</i></span>' +
-    '<button class="secondary sb-print" data-act="sale-print-last">طباعة</button>' +
+    '<button class="secondary sb-print" data-act="sale-print-now">طباعة</button>' +
     '<button class="primary" id="save-sale-btn" data-act="save-sale"' + ((!lines.length || !c) ? ' disabled' : '') + '>تسجيل البيع</button></div>';
 
   if(ui.creatingCustomer){
@@ -2036,7 +2290,7 @@ function viewAssign(){
   var counts = {all:db.customers.length, shared:0};
   db.customers.forEach(function(c){ if(!custRep(c)) counts.shared++; });
   reps.forEach(function(m){ counts[m.uid] = db.customers.filter(function(c){ return custRep(c) === m.uid; }).length; });
-  var out = '<h2>توزيع العملاء على المندوبين</h2>';
+  var out = backBar() + '<h2>توزيع العملاء على المندوبين</h2>';
   out += '<p class="note">كل عميل بيتبع مندوب واحد، والمندوب بيشوف عملاءه هو بس. «مشترك» يعني بيظهر لكل المندوبين.</p>';
   if(ui.assignId) out += assignPanel(ui.assignId);
   if(!reps.length){
@@ -2128,7 +2382,7 @@ function salesOfSeller(key){
 function viewTeam(){
   var list = sellersList();
   var all = list.reduce(function(a, r){ return a + r.total; }, 0);
-  var out = '<h2>سجل مبيعات المندوبين</h2>';
+  var out = backBar() + '<h2>سجل مبيعات المندوبين</h2>';
   out += '<div class="stats"><div class="stat"><span>إجمالي مبيعات المحل</span><b>' + money(Math.round(all*100)/100) + '</b></div>' +
     '<div class="stat"><span>عدد البائعين</span><b>' + qty(list.length) + '</b></div></div>';
   if(!list.length){ out += '<p class="empty">لسه محدش باع حاجة.</p>'; return out; }
@@ -2214,7 +2468,7 @@ function viewReports(){
   var d = repKey();
   var mode = ui.repMode === 'month' ? 'month' : 'day';
   var onlyMine = !amOwner();
-  var out = '<h2>تقارير المبيعات</h2>';
+  var out = backBar() + '<h2>تقارير المبيعات</h2>';
   if(onlyMine) out += '<p class="note">مبيعاتك</p>';
   else out += '<div class="actions" style="margin:0 0 8px"><button class="secondary" data-act="open-team">سجل مبيعات المندوبين</button></div>';
   out += '<div class="tools" style="margin:0 0 6px"><div class="chips">' +
@@ -2292,7 +2546,7 @@ function viewAccounts(){
   var ranked = db.customers.slice().sort(function(a,b){ return balance(b.id) - balance(a.id); });
   var debtors = ranked.filter(function(c){ return balance(c.id) > 0; });
   var collected = db.payments.filter(function(p){ return dayKey(p.at) === todayKey(); }).reduce(function(a,p){ return a+p.amount; },0);
-  var out = '<h2>الحسابات</h2>';
+  var out = backBar() + '<h2>الحسابات</h2>';
   if(ui.paying && ui.openCustomer === null){
     var pc = db.customers.filter(function(x){ return x.id === ui.paying; })[0];
     if(pc) out += customerPanel(pc.id);
@@ -2336,7 +2590,7 @@ function viewSummary(){
     var day = db.sales.filter(function(s){ return dayKey(s.at) === k; });
     week.push({key:k, total:day.reduce(function(a,s){ return a+s.total; },0), invoices:day.length});
   }
-  var out = '<h2>النهاردة</h2>';
+  var out = backBar() + '<h2>النهاردة</h2>';
   out += '<div class="big"><span>مبيعات النهاردة</span><b>' + money(totalToday) + '</b><i>' + qty(ts.length) + ' فاتورة · ' + qty(unitsToday) + ' علبة</i></div>';
   out += '<div class="stats"><div class="stat"><span>دفعات محصلة</span><b>' + money(collected) + '</b></div>' +
     '<div class="stat"><span>على العملاء</span><b>' + money(owedTotal()) + '</b></div></div>';
@@ -2504,33 +2758,165 @@ async function btFindChar(server){
   return null;
 }
 
-async function btConnect(){
-  if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد.', false); return false; }
+function btAttach(device, ch){
+  bt.device = device; bt.char = ch;
+  bt.name = device.name || bt.name || 'طابعة بلوتوث';
+  bt.deviceId = device.id || bt.deviceId || '';
+  btSave();
+  if(!device.__shopBound){
+    device.__shopBound = true;
+    device.addEventListener('gattserverdisconnected', function(){
+      bt.char = null; bt.ok = false;
+      bt.status = 'الطابعة اتقطعت. بنحاول نوصل تاني لوحدنا...';
+      render();
+      btAutoReconnect(3);
+    });
+  }
+}
+function btWithTimeout(promise, ms){
+  return new Promise(function(res, rej){
+    var t = setTimeout(function(){ rej(new Error('timeout')); }, ms);
+    promise.then(function(v){ clearTimeout(t); res(v); }, function(e){ clearTimeout(t); rej(e); });
+  });
+}
+/* رجوع للطابعة المحفوظة من غير ما نفتح قايمة الاختيار (لو المتصفح فاكر صلاحيتها) */
+async function btReconnect(){
+  if(!btSupported()) return false;
   if(btConnected()) return true;
+  if(!bt.deviceId && !bt.name) return false;
+  if(!navigator.bluetooth.getDevices) return false;
+  try{
+    var list = await navigator.bluetooth.getDevices();
+    var dev = null;
+    for(var k = 0; k < list.length; k++){ if(bt.deviceId && list[k].id === bt.deviceId){ dev = list[k]; break; } }
+    if(!dev){ for(var m = 0; m < list.length; m++){ if(bt.name && list[m].name === bt.name){ dev = list[m]; break; } } }
+    if(!dev) return false;
+    var server = await btWithTimeout(dev.gatt.connect(), 8000);
+    var ch = await btFindChar(server);
+    if(!ch){ try{ dev.gatt.disconnect(); }catch(e){} return false; }
+    btAttach(dev, ch);
+    return true;
+  }catch(e){ return false; }
+}
+async function btAutoReconnect(tries){
+  for(var n = 0; n < tries; n++){
+    await sleep(2000 * (n + 1));
+    if(btConnected()) return;
+    var ok = await btReconnect();
+    if(ok){ bt.ok = true; bt.status = 'اتوصلت بـ ' + bt.name + ' تاني.'; render(); return; }
+  }
+  bt.ok = false; bt.status = 'الطابعة مش متوصلة. شغّلها وادوس «وصّل الطابعة المحفوظة» من إدارة ← الطابعة.'; render();
+}
+async function btConnect(forcePick, nameQuery){
+  if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد.', false); return false; }
+  if(btConnected() && !forcePick) return true;
+  if(!forcePick){
+    bt.busy = true; bt.status = 'بنوصل بالطابعة المحفوظة...'; bt.ok = false; render();
+    if(await btReconnect()){ bt.busy = false; btSet('متوصلة بـ ' + bt.name + '. جاهزة للطباعة.', true); return true; }
+  }
   bt.busy = true; bt.status = 'بندوّر على الطابعة...'; bt.ok = false; render();
   try{
-    var device = await navigator.bluetooth.requestDevice({ acceptAllDevices:true, optionalServices:PRINTER_SERVICES });
+    var reqOpts = nameQuery ? {filters:[{namePrefix:nameQuery}], optionalServices:PRINTER_SERVICES} : {acceptAllDevices:true, optionalServices:PRINTER_SERVICES};
+    var device = await navigator.bluetooth.requestDevice(reqOpts);
     bt.status = 'بنوصل بالطابعة...'; render();
     var server = await device.gatt.connect();
     var ch = await btFindChar(server);
     if(!ch){ try{ device.gatt.disconnect(); }catch(e){} throw new Error('nofeature'); }
-    bt.device = device; bt.char = ch;
-    bt.name = device.name || 'طابعة بلوتوث';
-    bt.deviceId = device.id || '';
-    btSave();
-    device.addEventListener('gattserverdisconnected', function(){
-      bt.char = null;
-      bt.status = 'الطابعة اتقطعت. دوس «اطبع» تاني عشان تتوصل من جديد.';
-      bt.ok = false; render();
-    });
+    btAttach(device, ch);
     bt.busy = false;
-    btSet('متوصلة بـ ' + bt.name + '. جاهزة للطباعة.', true);
+    ui.btFound = null;
+    btSet('متوصلة بـ ' + bt.name + ' واتحفظت. جاهزة للطباعة.', true);
     return true;
   }catch(e){
     bt.busy = false;
     btSet('مقدرناش نوصل: ' + btErr(e), false);
     return false;
   }
+}
+/* بحث عن طابعات: قايمة داخل الصفحة بقدر اللي المتصفح يسمح بيه */
+function btScanAvailable(){ return !!(btSupported() && navigator.bluetooth.requestLEScan); }
+function btSignalText(r){
+  if(r === null || r === undefined || isNaN(r)) return '';
+  return r > -60 ? 'إشارة قوية' : (r > -75 ? 'إشارة متوسطة' : 'إشارة ضعيفة');
+}
+async function btSearch(){
+  if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد.', false); return; }
+  var q = String(ui.btQuery || '').trim();
+  var found = {}, order = [];
+  function add(id, name, rssi, device, kind){
+    if(!id || !name) return;
+    if(!found[id]){ found[id] = {id:id, name:name, rssi:rssi, device:device, kind:kind}; order.push(id); }
+    else { if(rssi !== null && rssi !== undefined) found[id].rssi = rssi; if(kind === 'scan') found[id].kind = 'scan'; }
+  }
+  ui.btFound = []; ui.btScanning = true; bt.busy = true; bt.ok = false; bt.status = 'بندوّر على طابعات قريبة...'; render();
+  /* 1) أجهزة المتصفح فاكرها من قبل (قايمة حقيقية داخل الصفحة) */
+  try{
+    if(navigator.bluetooth.getDevices){
+      var known = await navigator.bluetooth.getDevices();
+      known.forEach(function(d){ add(d.id, d.name, null, d, 'known'); });
+    }
+  }catch(e){}
+  /* 2) لو المتصفح بيسمح بمسح الإعلانات نعرض الأجهزة القريبة بالإشارة */
+  var scanned = false;
+  if(navigator.bluetooth.requestLEScan){
+    var handler = null, scan = null;
+    try{
+      handler = function(ev){
+        var n = ev.device && ev.device.name;
+        if(!n) return;
+        if(q && n.toLowerCase().indexOf(q.toLowerCase()) !== 0) return;
+        add(ev.device.id, n, (typeof ev.rssi === 'number' ? ev.rssi : null), ev.device, 'scan');
+      };
+      navigator.bluetooth.addEventListener('advertisementreceived', handler);
+      scan = await navigator.bluetooth.requestLEScan({acceptAllAdvertisements:true, keepRepeatedDevices:false});
+      scanned = true;
+      await sleep(6000);
+    }catch(e){ scanned = false; }
+    try{ if(scan && scan.stop) scan.stop(); }catch(e){}
+    try{ if(handler) navigator.bluetooth.removeEventListener('advertisementreceived', handler); }catch(e){}
+  }
+  ui.btScanning = false;
+  ui.btFound = order.map(function(k){ return found[k]; });
+  if(scanned){
+    ui.btFound = order.map(function(k){ return found[k]; }).sort(function(a,b){
+      if(a.kind !== b.kind) return a.kind === 'scan' ? -1 : 1;
+      return (b.rssi === null || b.rssi === undefined ? -999 : b.rssi) - (a.rssi === null || a.rssi === undefined ? -999 : a.rssi);
+    });
+    bt.busy = false;
+    if(scanned && !ui.btFound.length) bt.status = 'ماقدرناش نلاقي أجهزة بلوتوث قريبة. اتأكد إن الطابعة شغالة وقريبة وجرّب تاني.';
+    else bt.status = 'لقينا ' + qty(ui.btFound.length) + ' جهاز. دوس على الطابعة اللي عايزها.';
+    bt.ok = ui.btFound.length > 0;
+    render();
+    return;
+  }
+  /* 3) المتصفح مش بيدّي الصفحة قايمة قريبين: نفتح قايمة البحث بتاعة كروم نفسها */
+  bt.busy = false; render();
+  await btConnect(true, q);
+}
+async function btUse(id){
+  var it = (ui.btFound || []).filter(function(x){ return x.id === id; })[0];
+  if(!it) return;
+  bt.busy = true; bt.ok = false; bt.status = 'بنوصل بـ ' + it.name + '...'; render();
+  try{
+    var server = await btWithTimeout(it.device.gatt.connect(), 12000);
+    var ch = await btFindChar(server);
+    if(!ch){ try{ it.device.gatt.disconnect(); }catch(e){} throw new Error('nofeature'); }
+    btAttach(it.device, ch);
+    bt.busy = false; ui.btFound = null;
+    btSet('متوصلة بـ ' + bt.name + ' واتحفظت. جاهزة للطباعة.', true);
+  }catch(e){
+    bt.busy = false;
+    if(e && e.message === 'timeout') btSet('الطابعة ما ردّتش. اتأكد إنها شغالة وقريبة وجرّب تاني.', false);
+    else if(e && e.message === 'nofeature') btSet(btErr(e), false);
+    else btSet('مقدرناش نوصل بالجهاز ده من هنا، هنفتح قايمة كروم تختارها منها.', false);
+    if(!(e && (e.message === 'nofeature' || e.message === 'timeout'))){ await btConnect(true, it.name); }
+  }
+}
+function btForget(){
+  try{ if(bt.device && bt.device.gatt && bt.device.gatt.connected) bt.device.gatt.disconnect(); }catch(e){}
+  try{ if(bt.device && bt.device.forget) bt.device.forget(); }catch(e){}
+  bt.device = null; bt.char = null; bt.name = ''; bt.deviceId = ''; bt.ok = false; bt.status = 'اتنسيت الطابعة المحفوظة.';
+  btSave(); render();
 }
 
 async function btWriteBytes(data){
@@ -2817,7 +3203,7 @@ function btPanel(){
   var out = '<div class="panel noprint"><div class="head"><b>طباعة حرارية بلوتوث</b>' +
     '<button class="close" data-act="bt-close" aria-label="إغلاق">×</button></div>';
   if(!btSupported()){
-    out += '<p class="note" style="margin:0">المتصفح ده مش بيدعم الطباعة البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد، أو استخدم زرار «طباعة» العادي واختار الطابعة من قايمة النظام.</p>';
+    out += '<p class="note" style="margin:0">المتصفح ده مش بيدعم الطباعة البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد، أو استخدم «الطباعة من الموبايل» واختار الطابعة من قايمة النظام.</p>';
     return out + '</div>';
   }
   out += '<p class="note" style="margin:0 0 10px">الطابعة لازم تكون شغالة ومقترنة من إعدادات البلوتوث في الموبايل، وموديلها يدعم ESC/POS ببلوتوث حديث (BLE).</p>';
@@ -2842,12 +3228,12 @@ function btPanel(){
 }
 
 async function btPrintDoc(kind, saleObj){
-  if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب.', false); return; }
+  if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب.', false); return false; }
   var canvas = null;
   if(kind === 'test') canvas = drawTestReceipt();
   else if(kind !== 'doc' && ui.screen === 'statement'){ var sc = currentStatementCustomer(); if(sc) canvas = drawStatementReceipt(sc); }
   else { var sale = saleObj || currentSale(); if(sale) canvas = drawInvoiceReceipt(sale); }
-  if(!canvas){ btSet('مفيش حاجة للطباعة.', false); return; }
+  if(!canvas){ btSet('مفيش حاجة للطباعة.', false); return false; }
   bt.busy = true; bt.status = 'بنجهّز الفاتورة...'; bt.ok = false; bt.raster = null; render();
   try{
     var raster = canvasToRaster(canvas);
@@ -2855,15 +3241,17 @@ async function btPrintDoc(kind, saleObj){
     var payload = bt.lang === 'tspl' ? tsplFromRaster(raster) : escposFromRaster(raster);
     if(!btConnected()){
       var okc = await btConnect();
-      if(!okc){ bt.busy = false; render(); return; }
+      if(!okc){ bt.busy = false; render(); return false; }
     }
     bt.busy = true; bt.status = 'بنبعت للطابعة...'; render();
     var sent = await btWriteBytes(payload);
     bt.busy = false;
     btSet('اتبعتت للطابعة: ' + qty(sent) + ' بايت في ' + qty(bt.chunks) + ' حزمة. لو الورق ما طلعش، جرّب «اطبع سطر تجربة».', true);
+    return true;
   }catch(e){
     bt.busy = false;
     btSet('الطباعة وقفت: ' + btErr(e), false);
+    return false;
   }
 }
 
@@ -2882,8 +3270,10 @@ document.addEventListener('click', function(ev){
   if(act === 'open-invoice'){ ui.lastScreen = ui.screen; ui.invoiceId = id; ui.screen = 'invoice'; render(); }
   else if(act === 'open-statement'){ ui.lastScreen = ui.screen; ui.statementId = id; ui.screen = 'statement'; render(); }
   else if(act === 'back-from-sheet'){ ui.screen = ui.lastScreen || 'store'; ui.invoiceId = null; ui.statementId = null; render(); }
-  else if(act === 'print'){ setPageSize(ui.printSize); try{ window.print(); }catch(e){} }
-  else if(act === 'set-size'){ var sz = el.getAttribute('data-size'); ui.printSize = sz === 'a4' ? 'a4' : (sz === '58' ? '58' : '80'); render(); setPageSize(ui.printSize); }
+  else if(act === 'print'){ printDocEmpty(); setPageSize(ui.printSize); try{ window.print(); }catch(e){ alertBox('المتصفح ده مش بيدعم الطباعة من الصفحة. افتح البرنامج من كروم على أندرويد وجرّب تاني.'); } }
+  else if(act === 'set-size'){ savePaper(el.getAttribute('data-size')); render(); setPageSize(ui.printSize); }
+  else if(act === 'paper-size'){ savePaper(el.getAttribute('data-val')); render(); }
+  else if(act === 'phone-test'){ phonePrintTest(); }
   else if(act === 'store-filter'){ ui.storeFilter = el.getAttribute('data-val') || 'all'; render(); }
   else if(act === 'open-debt'){ ui.openDebt = id; ui.debtMsg = ''; render(); }
   else if(act === 'close-debt'){ ui.openDebt = null; render(); }
@@ -2906,21 +3296,73 @@ document.addEventListener('click', function(ev){
   else if(act === 'store-sort'){ ui.storeSort = el.getAttribute('data-val') || ''; render(); }
   else if(act === 'bt-open'){ bt.panel = true; render(); }
   else if(act === 'bt-close'){ bt.panel = false; render(); }
-  else if(act === 'bt-connect'){ btConnect(); }
+  else if(act === 'bt-connect'){ btConnect(true); }
+  else if(act === 'bt-pick'){ btConnect(true); }
+  else if(act === 'bt-search'){ btSearch(); }
+  else if(act === 'bt-use'){ btUse(id); }
+  else if(act === 'bt-reconnect'){ bt.busy = true; bt.status = 'بنوصل بالطابعة المحفوظة...'; bt.ok = false; render(); btReconnect().then(function(ok){ bt.busy = false; if(ok) btSet('متوصلة بـ ' + bt.name + '. جاهزة للطباعة.', true); else btSet('ماقدرناش نوصل بالطابعة المحفوظة. اتأكد إنها شغالة وقريبة، أو اختارها من جديد.', false); }); }
+  else if(act === 'bt-forget'){ btForget(); }
   else if(act === 'bt-print'){ btPrintDoc('doc'); }
   else if(act === 'bt-test'){ btPrintDoc('test'); }
   else if(act === 'bt-width'){ bt.width = el.getAttribute('data-val') === '384' ? 384 : 576; bt.raster = null; btSave(); render(); }
   else if(act === 'bt-lang'){ bt.lang = el.getAttribute('data-val') === 'tspl' ? 'tspl' : 'escpos'; btSave(); render(); }
-  else if(act === 'save-sale-paid'){
-    var v = Math.max(0, parseNum(document.getElementById('sale-paid').value) || 0);
-    var s0 = db.sales.filter(function(x){ return x.id === id; })[0];
-    if(s0){
-      db.payments = db.payments.filter(function(p){ return p.saleId !== s0.id; });
-      if(v > 0){ var pm2 = {id:uid('pay'), customerId:s0.customerId, at:new Date().toISOString(), amount:v, saleId:s0.id, rep:repName(), repUid:myUid(), updatedAt:Date.now()};
-        db.payments.push(pm2); syncRec('payments', pm2); }
-      s0.paid = v; s0.updatedAt = Date.now(); syncRec('sales', s0); saveDB();
+  else if(act === 'pe-open'){
+    if(!amOwner()) return;
+    var peSale = db.sales.filter(function(x){ return x.id === id; })[0];
+    if(peSale){ peOpen(peSale); render(); }
+  }
+  else if(act === 'pe-close'){ ui.peId = null; ui.peDraft = null; render(); }
+  else if(act === 'pe-line-del'){
+    if(!amOwner() || !ui.peDraft) return;
+    ui.peDraft.lines.splice(parseInt(id, 10), 1); render();
+  }
+  else if(act === 'pe-add'){
+    if(!amOwner() || !ui.peDraft) return;
+    var pap = db.products.filter(function(x){ return x.id === id; })[0];
+    if(!pap) return;
+    var ex = ui.peDraft.lines.filter(function(l){ return l.productId === pap.id && l.unit === 'single'; })[0];
+    if(ex) ex.qty = num(ex.qty) + 1;
+    else ui.peDraft.lines.push({productId:pap.id, name:pap.name, qty:1, price:num(pap.price), unit:'single', per:0});
+    ui.peItemQ = ''; render();
+  }
+  else if(act === 'pe-save'){
+    if(!amOwner() || !ui.peDraft) return;
+    var peS = db.sales.filter(function(x){ return x.id === id; })[0];
+    if(!peS) return;
+    var dr = ui.peDraft;
+    var pdEl = document.getElementById('pe-amount');
+    var peV = pdEl ? parseNum(pdEl.value) : dr.paid;
+    if(peV === null || peV === undefined || isNaN(peV) || peV < 0){ showErr('pe-err','اكتب مبلغ مدفوع صحيح.'); return; }
+    peV = Math.round(peV * 100) / 100;
+    if(!dr.lines.length){ showErr('pe-err','الفاتورة لازم يبقى فيها صنف. لو عايز تلغيها استخدم «إلغاء الفاتورة» من شاشة الفاتورة.'); return; }
+    for(var q3 = 0; q3 < dr.lines.length; q3++){
+      if(!(num(dr.lines[q3].qty) > 0) || !(num(dr.lines[q3].price) >= 0)){ showErr('pe-err','الكمية لازم تبقى أكبر من صفر والسعر مش بالسالب.'); return; }
     }
-    render();
+    /* فرق الكميات بالخرطوشة لكل صنف: القديم ناقص الجديد (موجب = رجع للمخزن) */
+    var diffs = {};
+    (peS.lines || []).forEach(function(l){ diffs[l.productId] = (diffs[l.productId] || 0) + peUnits(l); });
+    dr.lines.forEach(function(l){ diffs[l.productId] = (diffs[l.productId] || 0) - peUnits(l); });
+    var shortOn = null;
+    Object.keys(diffs).forEach(function(pid){
+      var pr0 = db.products.filter(function(x){ return x.id === pid; })[0];
+      if(pr0 && diffs[pid] < 0 && stockOf(pr0) + diffs[pid] < -0.0001 && !shortOn) shortOn = pr0.name;
+    });
+    if(shortOn){ showErr('pe-err','المخزن مش كفاية لزيادة «' + shortOn + '».'); return; }
+    Object.keys(diffs).forEach(function(pid){
+      var dv = Math.round(diffs[pid] * 100) / 100;
+      if(dv){ var mv2 = addMove(pid, dv, 'edit', 'تعديل فاتورة #' + saleNo(peS), peS.id); if(mv2) syncRec('moves', mv2); }
+    });
+    peS.lines = dr.lines.map(function(l){ var o = {productId:l.productId, name:l.name, qty:num(l.qty), price:num(l.price), unit:l.unit}; if(l.unit === 'carton') o.per = num(l.per) || 50; return o; });
+    peS.total = peDraftTotal();
+    db.payments = db.payments.filter(function(p){
+      if(p.saleId === peS.id){ if(window.SYNC && window.SYNC.del) window.SYNC.del('payments', p.id); return false; }
+      return true;
+    });
+    if(peV > 0){ var peP = {id:uid('pay'), customerId:peS.customerId, at:new Date().toISOString(), amount:peV, saleId:peS.id, rep:repName(), repUid:myUid(), updatedAt:Date.now()};
+      db.payments.push(peP); syncRec('payments', peP); }
+    peS.paid = peV; peS.editedAt = new Date().toISOString(); peS.updatedAt = Date.now(); syncRec('sales', peS); saveDB();
+    ui.peMsg = 'اتحدّثت فاتورة #' + saleNo(peS) + ': الإجمالي ' + money(peS.total) + '، المدفوع ' + money(peV) + '.';
+    ui.peId = null; ui.peDraft = null; render();
   }
   else if(act === 'new-product'){
     if(!amOwner()) return; ui.editing = 'new'; ui.screen='store'; render(); }
@@ -3249,10 +3691,14 @@ document.addEventListener('click', function(ev){
     try{ window.localStorage.setItem('shop-autoprint-v1', ui.autoPrint ? '1' : '0'); }catch(e){}
     render();
   }
-  else if(act === 'sale-print-last'){
-    var lastS = db.sales.slice().sort(function(a,b){ return a.at < b.at ? 1 : -1; })[0];
-    if(!lastS){ alertBox('لسه مفيش فواتير.'); return; }
-    ui.lastScreen = 'sale'; ui.invoiceId = lastS.id; ui.screen = 'invoice'; render();
+  else if(act === 'sale-print-now'){
+    /* بيطبع الفاتورة اللي مكتوبة دلوقتي بس: لو مفيش أصناف ما يطبعش أي حاجة، ومش بيفتح فواتير قديمة */
+    var hasLines = db.products.some(function(p){ return (ui.cart[p.id] || 0) > 0; });
+    if(!hasLines){ alertBox('مفيش حاجة مكتوبة في الفاتورة الحالية، فمفيش حاجة تتطبع. ضيف الأصناف الأول.'); return; }
+    if(!ui.saleCustomer){ alertBox('اختار العميل الأول، وبعدها اضغط طباعة.'); return; }
+    ui.forcePrint = true;
+    var sb = document.getElementById('save-sale-btn');
+    if(sb && !sb.disabled) sb.click(); else ui.forcePrint = false;
   }
   else if(act === 'toggle-cust'){ ui.custOpenId = (ui.custOpenId === ui.saleCustomer) ? null : ui.saleCustomer; render(); }
   else if(act === 'clear-customer'){ ui.saleCustomer = null; ui.custQuery = ''; ui.pickingCustomer = false; ui.salePaid = null; render(); }
@@ -3278,6 +3724,7 @@ document.addEventListener('click', function(ev){
   }
   else if(act === 'clear-cart'){ ui.cart = {}; ui.cartC = {}; ui.salePaid = null; render(); }
   else if(act === 'save-sale'){
+    var fpNow = !!ui.forcePrint; ui.forcePrint = false;
     var paidBox = document.getElementById('sale-paid-in');
     if(paidBox) ui.salePaid = Math.max(0, parseNum(paidBox.value) || 0);
     var aeQ = document.activeElement;
@@ -3326,10 +3773,14 @@ document.addEventListener('click', function(ev){
       ui.done = {total:sum, paid:paidNow, name:cust.name, balance:Math.round((before + sum - paidNow)*100)/100,
                  saleId:sale.id, no:sale.no, units:doneUnits};
       saveDB(); render();
-      /* الطباعة التلقائية: لو الطابعة متوصلة، بنبعت الفاتورة على طول */
-      if(ui.autoPrint){
-        if(btConnected()){ setTimeout(function(){ btPrintDoc('doc', sale); }, 350); }
-        else { btSet('الطباعة التلقائية شغالة، بس الطابعة مش متوصلة. وصّلها مرة واحدة من لوحة الطابعة وهتطبع لوحدها بعد كده.', false); }
+      /* الفاتورة مش بتتقفل غير بتأكيد الطباعة أو تخطيها، وبعدها بس تبدأ فاتورة جديدة */
+      ppSet(sale.id); ui.printState = 'idle'; ui.done = null; render();
+      /* الطباعة التلقائية بالبلوتوث لما تكون فيه طابعة محفوظة،
+         وزرار «طباعة» لو مفيش بلوتوث بيطبع من قايمة الموبايل */
+      if(btSupported() && bt.name && (ui.autoPrint || fpNow)){
+        btPrintDoc('doc', sale).then(function(ok){ ui.printState = ok ? 'sent' : 'failed'; render(); });
+      } else if(fpNow){
+        ui.printState = 'sent'; render(); phonePrintSale(sale);
       }
     };
     /* المندوب: نجيب حد الأجل من السيرفر الأول عشان لو صاحب المحل عدّله لسه */
@@ -3340,6 +3791,13 @@ document.addEventListener('click', function(ev){
       }).catch(function(){ commitSale(); });
     } else commitSale();
   }
+  else if(act === 'pend-confirm' || act === 'pend-skip'){ ppSet(null); ui.printState = 'idle'; ui.done = null; ui.salePaid = null; render(); }
+  else if(act === 'pend-print'){
+    var psl = ppSale(); if(!psl) return;
+    btPrintDoc('doc', psl).then(function(ok){ ui.printState = ok ? 'sent' : 'failed'; render(); });
+  }
+  else if(act === 'pend-print-phone'){ var psp = ppSale(); if(!psp) return; ui.printState = 'sent'; render(); phonePrintSale(psp); }
+  else if(act === 'pend-print-normal'){ ui.lastScreen = 'sale'; ui.invoiceId = id; ui.screen = 'invoice'; render(); }
   else if(act === 'sale-again'){ ui.done = null; ui.salePaid = null; render(); }
   else if(act === 'go-accounts'){ ui.done = null; ui.screen = 'accounts'; render(); }
   else if(act === 'go-store'){ if(!amOwner()) return; ui.screen = 'store'; render(); }
@@ -3347,6 +3805,12 @@ document.addEventListener('click', function(ev){
   else if(act === 'open-team'){ if(!amOwner()) return; ui.screen = 'team'; ui.repKey = null; render(); }
   else if(act === 'open-rep-log'){ if(!amOwner()) return; ui.repKey = id; ui.screen = 'rep-log'; render(); }
   else if(act === 'back-team'){ ui.repKey = null; ui.screen = 'team'; render(); }
+  else if(act === 'back-manage'){
+    ui.screen = 'manage'; ui.deleting = null; ui.openCustomer = null; ui.paying = null;
+    ui.peId = null; ui.peDraft = null; ui.peMsg = ''; ui.supply = null; ui.assignId = null;
+    ui.repKey = null; ui.showBackup = false; ui.restoring = false; ui.restoreText = ''; ui.restoreError = '';
+    render();
+  }
   else if(act === 'save-shop'){
     db.shop = {name:(document.getElementById('shop-name').value||'').trim(), phone:(document.getElementById('shop-phone').value||'').trim()};
     if(window.SYNC && window.SYNC.saveShop) window.SYNC.saveShop(db.shop);
@@ -3382,6 +3846,17 @@ document.addEventListener('input', function(ev){
   var el = ev.target;
   var act = el.getAttribute && el.getAttribute('data-act');
   if(act === 'store-query'){ ui.storeQuery = el.value; var pos = el.selectionStart; app.innerHTML = viewStore(); var again = app.querySelector('[data-act="store-query"]'); if(again){ again.focus(); again.setSelectionRange(pos,pos); } }
+  else if(act === 'bt-query'){ ui.btQuery = el.value; }
+  else if(act === 'pe-qty' || act === 'pe-price'){
+    if(!amOwner() || !ui.peDraft) return;
+    var pl = ui.peDraft.lines[parseInt(el.getAttribute('data-id'), 10)];
+    if(pl){ var nv2 = parseNum(el.value); if(act === 'pe-qty') pl.qty = nv2 > 0 ? nv2 : 0; else pl.price = nv2 >= 0 ? nv2 : 0; }
+    var ptEl = document.getElementById('pe-total'); if(ptEl) ptEl.textContent = money(peDraftTotal());
+    var row = el.closest('.sline'); if(row && pl){ var sm = row.querySelector('.sl-sum'); if(sm) sm.textContent = money(num(pl.price) * num(pl.qty)); }
+  }
+  else if(act === 'pe-paid'){ if(ui.peDraft){ var pv = parseNum(el.value); ui.peDraft.paid = pv >= 0 ? pv : 0; } }
+  else if(act === 'pe-item-q'){ ui.peItemQ = el.value; var pip = el.selectionStart; app.innerHTML = viewPaidEdit(); var pia = app.querySelector('[data-act="pe-item-q"]'); if(pia){ pia.focus(); pia.setSelectionRange(pip,pip); } }
+  else if(act === 'pe-search'){ ui.peQuery = el.value; var pep = el.selectionStart; app.innerHTML = viewPaidEdit(); var pea = app.querySelector('[data-act="pe-search"]'); if(pea){ pea.focus(); pea.setSelectionRange(pep,pep); } }
   else if(act === 'cp-search'){ ui.cpQuery = el.value; var cpp = el.selectionStart; app.innerHTML = viewCustomers(); var cpa = app.querySelector('[data-act="cp-search"]'); if(cpa){ cpa.focus(); cpa.setSelectionRange(cpp,cpp); } }
   else if(act === 'customer-query'){ ui.customerQuery = el.value; var p2 = el.selectionStart; app.innerHTML = viewCustomers(); var a2 = app.querySelector('[data-act="customer-query"]'); if(a2){ a2.focus(); a2.setSelectionRange(p2,p2); } }
   else if(act === 'item-query'){ ui.saleQuery = el.value; fillItemPop(); }
@@ -3517,10 +3992,15 @@ function alertBox(message){
 }
 
 btLoad();
+try{ var ppv = window.localStorage.getItem(PP_KEY); if(ppv) ui.printPending = ppv; }catch(e){}
 try{ var apv = window.localStorage.getItem('shop-autoprint-v1'); ui.autoPrint = (apv === null || apv === '') ? true : (apv === '1'); }catch(e){ ui.autoPrint = true; }
+try{ var psv = window.localStorage.getItem(PS_KEY); if(psv === '58' || psv === '80' || psv === 'a4') ui.printSize = psv; }catch(e){}
 saveDB();
 renderBanner();
 render();
+/* لو فيه طابعة محفوظة نوصل بيها لوحدنا من أول ما البرنامج يفتح وكل ما يرجع للشاشة */
+if(bt.deviceId || bt.name){ btReconnect().then(function(ok){ if(ok){ bt.ok = true; bt.status = 'متوصلة بـ ' + bt.name + '.'; render(); } }); }
+document.addEventListener('visibilitychange', function(){ if(!document.hidden && (bt.deviceId || bt.name) && !btConnected()){ btReconnect().then(function(ok){ if(ok){ bt.ok = true; bt.status = 'متوصلة بـ ' + bt.name + '.'; render(); } }); } });
 </script>
 <script src="./fb-config.js"></script>
 <script src="./fb.js"></script>
