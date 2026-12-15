@@ -288,6 +288,21 @@
     }
   }
 
+  /* حذف سجل من السحابة كمان، مش على الجهاز بس */
+  S.del = function(col, id){
+    if(!S.on || !S.shopId || !id) return;
+    if(remote[col]) delete remote[col][String(id)];
+    store.collection('shops').doc(S.shopId).collection(col).doc(String(id)).delete()
+      .then(function(){ S.lastSync = nowMs(); S.ok = true; S.err = ''; })
+      .catch(function(e){ S.err = arErr(e); S.ok = false; r(); });
+  };
+
+  /* أول ما النت يرجع: نعيد المستمعين ونرفع أي حاجة اتكتبت وهو أوفلاين */
+  S.resync = function(){
+    if(!S.on || !S.shopId) return;
+    try{ startSync(); }catch(e){}
+  };
+
   S.removeMember = function(uid){
     if(!S.shopId || !S.user || !uid) return;
     var shopRef = store.collection('shops').doc(S.shopId);
@@ -541,6 +556,10 @@
     }
   });
 
-  window.addEventListener('online', function(){ S.online = true; r(); });
+  window.addEventListener('online', function(){
+    S.online = true; r();
+    /* المزامنة لوحدها أول ما النت يرجع */
+    setTimeout(function(){ if(S.on && S.shopId) S.resync(); }, 400);
+  });
   window.addEventListener('offline', function(){ S.online = false; r(); });
 })();
