@@ -783,7 +783,7 @@ function normalize(raw){
         lines:(Array.isArray(a.lines)?a.lines:[]).map(function(l){ return {productId:String(l.productId), qty:num(l.qty)}; })};
     }),
     moves: (Array.isArray(raw.moves)?raw.moves:[]).map(function(m){
-      return {id:String(m.id), productId:String(m.productId), qty:num(m.qty), kind:String(m.kind||'adjust'),
+      return {id:String(m.id), productId:String(m.productId), name:String(m.name||''), qty:num(m.qty), kind:String(m.kind||'adjust'),
         at:String(m.at||new Date().toISOString()), note:String(m.note||''), rep:String(m.rep||''), ref:String(m.ref||''), updatedAt:num(m.updatedAt),
         cost:num(m.cost)};
     }),
@@ -1018,6 +1018,20 @@ function addMove(productId, delta, kind, note, ref, cost){
   if(num(cost) > 0) m.cost = Math.round(num(cost) * 10000) / 10000;
   db.moves.push(m);
   return m;
+}
+/* سجل التغييرات: مين غيّر سعر أو كمية أو شال صنف، وامتى.
+   بيتسجل في نفس مجموعة حركات المخزن بكمية صفر، فبيتزامن مع الأجهزة من غير أي تغيير في السيرفر. */
+function logEvent(kind, productId, name, detail){
+  var m = {id:uid('lg'), productId:String(productId || ''), name:String(name || ''), qty:0, kind:kind,
+           at:new Date().toISOString(), note:String(detail || ''), rep:repName(), repUid:myUid(), updatedAt:Date.now()};
+  db.moves.push(m);
+  syncRec('moves', m);
+  return m;
+}
+var LOG_KINDS = ['price', 'pdel', 'prestore', 'adjust'];
+function logEntries(){
+  return db.moves.filter(function(m){ return LOG_KINDS.indexOf(m.kind) >= 0; })
+    .sort(function(a,b){ return a.at < b.at ? 1 : -1; });
 }
 function money(v){ var r = Math.round(v*100)/100; return r.toLocaleString('en-US',{maximumFractionDigits:2}) + ' ج.م'; }
 function qty(v){ return Number(v).toLocaleString('en-US'); }
@@ -1355,7 +1369,7 @@ function render(){
   var storeBadge = document.getElementById('navstore');
   var mineTab = nav.querySelector('#navmine');
   if(!amOwner()){
-    if(ui.screen === 'store' || ui.screen === 'supply' || ui.screen === 'profit' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign' || ui.screen === 'repperf' || ui.screen === 'monthend' || ui.screen === 'paidit' || ui.screen === 'alloc' || ui.screen === 'paper' || ui.screen === 'return') ui.screen = 'sale';
+    if(ui.screen === 'store' || ui.screen === 'supply' || ui.screen === 'profit' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign' || ui.screen === 'repperf' || ui.screen === 'monthend' || ui.screen === 'paidit' || ui.screen === 'alloc' || ui.screen === 'paper' || ui.screen === 'return' || ui.screen === 'changelog') ui.screen = 'sale';
     nav.classList.add('rep');
     if(storeTab) storeTab.style.display = 'none';
     if(mineTab) mineTab.style.display = '';
@@ -1398,6 +1412,7 @@ function render(){
   else if(ui.screen === 'mine') app.innerHTML = viewMine();
   else if(ui.screen === 'paidit') app.innerHTML = viewPaidEdit();
   else if(ui.screen === 'return') app.innerHTML = viewReturn();
+  else if(ui.screen === 'changelog') app.innerHTML = viewChangelog();
   else if(ui.screen === 'monthend') app.innerHTML = viewMonthEnd();
   else app.innerHTML = viewSummary();
   document.body.classList.toggle('hassalebar', ui.screen === 'sale' && !ui.done && !ui.printPending);
@@ -1642,6 +1657,7 @@ function viewManage(){
   var g2 = '';
   g2 += mRow('settings','settings','إعدادات','حجم الخط، الطابعة، نسخة احتياطية');
   if(owner) g2 += mRow('paper','summary','شكل الكشف والفاتورة','الكلام اللي في آخر كل ورقة تتطبع');
+  if(owner) g2 += mRow('changelog','summary','سجل التغييرات','مين غيّر سعر أو شال صنف، وامتى');
   if(owner) g2 += mRow('assign','assign','توزيع','مين مسؤول عن مين');
   g2 += mRow('summary','summary','ملخص اليوم','مبيعات النهاردة، الواصل، والأصناف اللي قربت تخلص');
   out += '<div class="mdiv"></div><div class="mgroup">' + g2 + '</div>';
@@ -2797,6 +2813,50 @@ function saleSheet(sale){
     '</div>';
   return out;
 }
+/* =========================================================================
+   سجل التغييرات (صاحب المحل بس)
+   ========================================================================= */
+function logKindLabel(k){
+  if(k === 'price') return 'تغيير سعر';
+  if(k === 'pdel') return 'حذف صنف';
+  if(k === 'prestore') return 'رجّع صنف';
+  return 'تعديل كمية';
+}
+function viewChangelog(){
+  if(!amOwner()){ ui.screen = 'sale'; return viewSale(); }
+  var all = logEntries();
+  var f = ui.logFilter || 'all';
+  var byKind = function(k){ return all.filter(function(m){ return m.kind === k; }).length; };
+  var list = all.filter(function(m){
+    if(f === 'price') return m.kind === 'price';
+    if(f === 'del') return m.kind === 'pdel' || m.kind === 'prestore';
+    if(f === 'stock') return m.kind === 'adjust';
+    return true;
+  });
+  var out = backBar() + '<h2>سجل التغييرات</h2>';
+  out += '<p class="note" style="margin:-4px 0 10px">مين غيّر سعر، أو عدّل كمية، أو شال صنف — وامتى. صاحب المحل بس.</p>';
+  out += '<div class="tools" style="margin:0 0 8px"><div class="chips">' +
+    chip('log-filter','all','الكل (' + qty(all.length) + ')', f === 'all') +
+    chip('log-filter','price','أسعار (' + qty(byKind('price')) + ')', f === 'price') +
+    chip('log-filter','del','حذف (' + qty(byKind('pdel') + byKind('prestore')) + ')', f === 'del') +
+    chip('log-filter','stock','كميات (' + qty(byKind('adjust')) + ')', f === 'stock') + '</div></div>';
+  if(!list.length){
+    out += '<p class="empty">' + (all.length ? 'مفيش حاجة من النوع ده.' : 'لسه مفيش تغييرات مسجلة. أي تغيير سعر أو حذف صنف من دلوقتي هيتسجل هنا لوحده.') + '</p>';
+    return out;
+  }
+  out += '<div>';
+  list.slice(0, 200).forEach(function(m){
+    var who = m.rep || (m.repUid ? repNameByUid(m.repUid) : '') || 'صاحب المحل';
+    var extra = m.note ? ' · ' + esc(m.note) : '';
+    if(m.kind === 'adjust' && num(m.qty)) extra = ' · ' + (num(m.qty) > 0 ? '+' : '−') + qty(Math.abs(num(m.qty))) + ' خرطوشة' + extra;
+    out += '<div class="line"><span class="m"><span class="t">' + esc(m.name || 'صنف') + ' · ' + logKindLabel(m.kind) + '</span>' +
+      '<span class="d">' + esc(who) + ' · ' + shortDate(m.at) + ' · ' + timeLabel(m.at) + extra + '</span></span></div>';
+  });
+  out += '</div>';
+  if(list.length > 200) out += '<p class="note">بيظهر آخر ٢٠٠ تغيير. الأقدم موجود في النسخة الاحتياطية.</p>';
+  return out;
+}
+
 /* =========================================================================
    المرتجع (صاحب المحل بس)
    ========================================================================= */
@@ -4681,6 +4741,7 @@ document.addEventListener('click', function(ev){
     } else {
       var cur = db.products.filter(function(p){ return p.id === ui.editing; })[0];
       if(cur){
+        var oldPrice = num(cur.price), oldCost = num(cur.cost), oldName = String(cur.name);
         var diff = qtyIn - stockOf(cur);
         cur.name = nm; cur.price = priceIn; cur.updatedAt = Date.now(); ui.focusProduct = cur.id;
         cur.per = (perIn > 0 ? perIn : 50);
@@ -4688,6 +4749,11 @@ document.addEventListener('click', function(ev){
         cur.wsPrice = (wsIn > 0 ? Math.round(wsIn*100)/100 : 0);
         cur.cost = (costIn2 > 0 ? Math.round(costIn2*100)/100 : 0);
         if(diff){ var mvd = addMove(cur.id, diff, 'adjust', 'جرد'); syncRec('moves', mvd); }
+        var priceChg = [];
+        if(Math.abs(oldPrice - num(cur.price)) > 0.004) priceChg.push('سعر البيع ' + money(oldPrice) + ' ← ' + money(cur.price));
+        if(Math.abs(oldCost - num(cur.cost)) > 0.004) priceChg.push('سعر الشراء ' + money(oldCost) + ' ← ' + money(cur.cost));
+        if(oldName !== nm) priceChg.push('الاسم «' + oldName + '» ← «' + nm + '»');
+        if(priceChg.length) logEvent('price', cur.id, nm, priceChg.join(' · '));
         syncRec('products', cur);
       }
     }
@@ -4697,6 +4763,11 @@ document.addEventListener('click', function(ev){
     if(!amOwner()) return; ui.supply = {productId:null, query:''}; ui.supMsg = ''; ui.editing = null; ui.screen = 'supply'; render(); }
   else if(act === 'supply-close'){ ui.supply = null; render(); }
   else if(act === 'supply-unit'){ ui.supply = ui.supply || {}; ui.supply.unit = el.getAttribute('data-val') || 'single'; render(); }
+  else if(act === 'log-filter'){
+    var lfV = el.getAttribute('data-val');
+    ui.logFilter = (lfV === 'price' || lfV === 'del' || lfV === 'stock') ? lfV : 'all';
+    render();
+  }
   else if(act === 'profit-sort'){
     var psV = el.getAttribute('data-val');
     ui.profitSort = (psV === 'units' || psV === 'margin') ? psV : 'profit';
@@ -4746,8 +4817,11 @@ document.addEventListener('click', function(ev){
     var dp = db.products.filter(function(x){ return x.id === id; })[0];
     if(!dp) return;
     var dpSnap = JSON.parse(JSON.stringify(dp));
+    var dpStock = stockOf(dp);
     db.products = db.products.filter(function(p){ return p.id !== id; });
-    ui.editing = null; ui.deleting = null; saveDB();
+    ui.editing = null; ui.deleting = null;
+    logEvent('pdel', dp.id, dp.name, 'اتشال · كان سعره ' + money(dp.price) + ' وفي المخزن ' + qty(dpStock));
+    saveDB();
     if(window.SYNC && window.SYNC.del) window.SYNC.del('products', id);
     showUndo('product', dpSnap, 'اتشال الصنف «' + dp.name + '»');
     render();
@@ -4758,8 +4832,11 @@ document.addEventListener('click', function(ev){
     var dpc = db.products.filter(function(x){ return x.id === id; })[0];
     if(!dpc) return;
     var dpcSnap = JSON.parse(JSON.stringify(dpc));
+    var dpcStock = stockOf(dpc);
     db.products = db.products.filter(function(p){ return p.id !== id; });
-    ui.deleting = null; ui.editing = null; saveDB();
+    ui.deleting = null; ui.editing = null;
+    logEvent('pdel', dpc.id, dpc.name, 'اتشال · كان سعره ' + money(dpc.price) + ' وفي المخزن ' + qty(dpcStock));
+    saveDB();
     if(window.SYNC && window.SYNC.del) window.SYNC.del('products', id);
     showUndo('product', dpcSnap, 'اتشال الصنف «' + dpc.name + '»');
     render();
@@ -4932,7 +5009,10 @@ document.addEventListener('click', function(ev){
     var u = ui.undo;
     if(!u) return;
     if(u.kind === 'product'){
-      if(!db.products.some(function(p){ return p.id === u.rec.id; })){ u.rec.updatedAt = Date.now(); db.products.push(u.rec); syncRec('products', u.rec); }
+      if(!db.products.some(function(p){ return p.id === u.rec.id; })){
+        u.rec.updatedAt = Date.now(); db.products.push(u.rec); syncRec('products', u.rec);
+        logEvent('prestore', u.rec.id, u.rec.name, 'رجّع الصنف بعد ما اتشال');
+      }
     } else if(u.kind === 'customer'){
       if(!db.customers.some(function(c){ return c.id === u.rec.id; })){ u.rec.updatedAt = Date.now(); db.customers.push(u.rec); syncRec('customers', u.rec); }
     } else if(u.kind === 'sale'){
