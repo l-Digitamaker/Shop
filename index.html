@@ -184,6 +184,7 @@ table.sh-lines th{font-weight:700;border-bottom:1px dashed #000;font-size:.95em}
 table.sh-lines td.n,table.sh-lines th.n{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sh-tot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;padding:2px 0;font-variant-numeric:tabular-nums}
 .sh-tot.big{font-weight:700;font-size:1.12em}
+.sh-tot.tot{font-weight:700}
 .sh-tot span:last-child{direction:ltr;unicode-bidi:embed}
 .sh-tot>span{flex:0 0 auto;white-space:nowrap}
 .sh-tot span.shv{direction:rtl;unicode-bidi:isolate;display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
@@ -496,7 +497,7 @@ function freshDB(){
   var at = new Date().toISOString();
   return {version:1,
     products: SEED_NAMES.map(function(name,i){ return {id:'p'+(i+1), name:name, price:0, stock:0, base:0, baseAt:at, updatedAt:0}; }),
-    customers: [], sales: [], payments: [], moves: [], shop:{name:'', phone:''}};
+    customers: [], sales: [], payments: [], moves: [], shop:{name:'', phone:'', sign:'', foot:''}};
 }
 function num(v, d){ var n = typeof v === 'number' ? v : Number(v); return isFinite(n) ? n : (d||0); }
 /* أسعار خاصة لكل عميل: {productId:{s:سعر الخرطوشة, c:سعر الكرتونة}} — الفاضي معناها السعر العادي */
@@ -547,7 +548,8 @@ function normalize(raw){
         at:String(m.at||new Date().toISOString()), note:String(m.note||''), rep:String(m.rep||''), ref:String(m.ref||''), updatedAt:num(m.updatedAt),
         cost:num(m.cost)};
     }),
-    shop: {name: raw.shop && raw.shop.name ? String(raw.shop.name) : '', phone: raw.shop && raw.shop.phone ? String(raw.shop.phone) : ''}
+    shop: {name: raw.shop && raw.shop.name ? String(raw.shop.name) : '', phone: raw.shop && raw.shop.phone ? String(raw.shop.phone) : '',
+      sign: raw.shop && raw.shop.sign ? String(raw.shop.sign) : '', foot: raw.shop && raw.shop.foot ? String(raw.shop.foot) : ''}
   };
 }
 function readSeed(){
@@ -604,6 +606,13 @@ function nextInvoiceNo(){
 function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
+/* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
+var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
+function slipSignLines(){
+  var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
+  return t.split(/\r?\n/).map(function(x){ return x.trim(); }).filter(function(x){ return x; });
+}
+function slipFootLine(){ return (db.shop && db.shop.foot) ? String(db.shop.foot).trim() : ''; }
 function fullDate(iso){ return new Date(iso).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'long',year:'numeric'}); }
 function uid(prefix){ return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 
@@ -1068,7 +1077,7 @@ function render(){
   var storeTab = nav.querySelector('[data-screen="store"]');
   var mineTab = nav.querySelector('#navmine');
   if(!amOwner()){
-    if(ui.screen === 'store' || ui.screen === 'supply' || ui.screen === 'profit' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign' || ui.screen === 'repperf' || ui.screen === 'monthend' || ui.screen === 'paidit' || ui.screen === 'alloc') ui.screen = 'sale';
+    if(ui.screen === 'store' || ui.screen === 'supply' || ui.screen === 'profit' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign' || ui.screen === 'repperf' || ui.screen === 'monthend' || ui.screen === 'paidit' || ui.screen === 'alloc' || ui.screen === 'paper') ui.screen = 'sale';
     nav.classList.add('rep');
     if(storeTab) storeTab.style.display = 'none';
     if(mineTab) mineTab.style.display = '';
@@ -1100,6 +1109,7 @@ function render(){
   else if(ui.screen === 'profit') app.innerHTML = viewProfit();
   else if(ui.screen === 'repperf') app.innerHTML = viewRepPerf();
   else if(ui.screen === 'printer') app.innerHTML = viewPrinter();
+  else if(ui.screen === 'paper') app.innerHTML = viewPaper();
   else if(ui.screen === 'alloc') app.innerHTML = viewAlloc();
   else if(ui.screen === 'mine') app.innerHTML = viewMine();
   else if(ui.screen === 'paidit') app.innerHTML = viewPaidEdit();
@@ -1160,6 +1170,41 @@ function backBar(){
     '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>' +
     '</button></div>';
 }
+/* =========================================================================
+   شكل الكشف والفاتورة (إدارة ← شكل الكشف والفاتورة) — صاحب المحل بس
+   ========================================================================= */
+function paperPreview(){
+  var out = '<div class="sheet s' + (ui.printSize === '58' ? '58' : '80') + '" style="margin:0 auto">' +
+    '<div class="sh-head"><span class="sh-shop">' + esc(shopName()) + '</span>' +
+    (db.shop && db.shop.phone ? '<span class="sh-sub">تليفون: <span class="ltr">' + esc(db.shop.phone) + '</span></span>' : '') +
+    '<span class="sh-sub">كشف توريد مندوب</span></div>' +
+    '<div class="sh-sep"></div>' +
+    '<div class="sh-legend" style="text-align:start">… الأصناف والكميات …</div>' +
+    '<div class="sh-sep"></div>' +
+    slipSignLines().map(function(ln, i){ return '<div class="sh-foot"' + (i ? '' : ' style="text-align:start"') + '>' + esc(ln) + '</div>'; }).join('') +
+    (slipFootLine() ? '<div class="sh-foot">' + esc(slipFootLine()) + '</div>' : '') +
+    '</div>';
+  return out;
+}
+function viewPaper(){
+  if(!amOwner()){ ui.screen = 'sale'; return viewSale(); }
+  var sign = (db.shop && db.shop.sign) ? db.shop.sign : SIGN_DEFAULT;
+  var foot = (db.shop && db.shop.foot) ? db.shop.foot : '';
+  var out = backBar() + '<h2>شكل الكشف والفاتورة</h2>';
+  out += '<div class="panel"><div class="head"><b>آخر كشف التوريد</b></div>' +
+    '<p class="note" style="margin:0 0 10px">ده الكلام اللي بيتطبع من سطر توقيع المندوب لآخر الورقة. كل سطر بتكتبه بيطلع في سطر لوحده، فتقدر تحط رقم تليفون أو أي جملة تحبها.</p>' +
+    '<label class="field"><span>الكلام</span>' +
+    '<textarea id="paper-sign" rows="4" style="font-family:inherit;font-size:14px;min-height:96px">' + esc(sign) + '</textarea></label>' +
+    '</div>';
+  out += '<div class="panel"><div class="head"><b>سطر زيادة في آخر أي ورقة</b></div>' +
+    '<p class="note" style="margin:0 0 10px">سطر واحد بيطلع في آخر كشف التوريد وأي فاتورة أو كشف حساب بتطبعه — زي «للتواصل 0100…». سيبه فاضي لو مش عايزه.</p>' +
+    '<label class="field"><span>السطر</span><input type="text" id="paper-foot" value="' + esc(foot) + '" placeholder="مثال: للتواصل 01001234567"></label>' +
+    '</div>';
+  out += '<div class="actions"><button class="primary" data-act="save-paper">حفظ</button></div>';
+  if(ui.paperMsg) out += '<p class="btstate' + (ui.paperMsg.ok ? '' : ' bad') + '">' + esc(ui.paperMsg.text) + '</p>';
+  out += '<div class="panel"><div class="head"><b>معاينة آخر الكشف</b></div>' + paperPreview() + '</div>';
+  return out;
+}
 function viewManage(){
   var owner = amOwner();
   var out = '<h2>إدارة</h2>';
@@ -1176,6 +1221,7 @@ function viewManage(){
   out += '<div class="mgroup">' + g1 + '</div>';
   var g2 = '';
   g2 += mRow('printer','printer','الطابعة','حفظ الطابعة الحرارية وتوصيلها');
+  if(owner) g2 += mRow('paper','summary','شكل الكشف والفاتورة','الكلام اللي في آخر كل ورقة تتطبع');
   if(owner) g2 += mRow('assign','assign','توزيع','مين مسؤول عن مين');
   g2 += mRow('summary','summary','الملخص','مبيعات النهاردة والنسخة الاحتياطية');
   out += '<div class="mdiv"></div><div class="mgroup">' + g2 + '</div>';
@@ -1527,11 +1573,11 @@ function allocSheet(uid, a){
   out += '</tbody></table>' +
     '<div class="sh-legend">خ = خرطوشة</div><div class="sh-sep"></div>' +
     '<div class="sh-tot"><span>عدد الأصناف</span><span>' + qty(lines.length) + '</span></div>' +
-    '<div class="sh-tot big"><span>إجمالي الكمية</span><span class="shv"><b>' + qty(units) + '</b><b>خرطوشة</b></span></div>' +
+    '<div class="sh-tot tot"><span>إجمالي الكمية</span><span class="shv"><b>' + qty(units) + '</b><b>خرطوشة</b></span></div>' +
     '<div class="sh-tot"><span>يعني بالكرتونة</span><span class="shv"><b>' + fmtQ(cartons) + '</b><b>كرتونة</b></span></div>' +
     '<div class="sh-sep"></div>' +
-    '<div class="sh-foot" style="text-align:start">توقيع المندوب: ..............................</div>' +
-    '<div class="sh-foot">الكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.</div>' +
+    slipSignLines().map(function(ln, i){ return '<div class="sh-foot"' + (i ? '' : ' style="text-align:start"') + '>' + esc(ln) + '</div>'; }).join('') +
+    (slipFootLine() ? '<div class="sh-foot">' + esc(slipFootLine()) + '</div>' : '') +
     '</div>';
   return out;
 }
@@ -1556,10 +1602,10 @@ function drawAllocReceipt(uid, a){
   });
   if(!a || !a.lines.length) docCenter(doc, 'مفيش أصناف', 20, '400');
   docSep(doc);
-  docCenter(doc, 'إجمالي الكمية: ' + cash(units) + ' خرطوشة = ' + cash(Math.round(cartons*100)/100) + ' كرتونة', 24, '700');
+  docCenter(doc, 'إجمالي الكمية: ' + cash(units) + ' خرطوشة = ' + cash(Math.round(cartons*100)/100) + ' كرتونة', 20, '700');
   docSep(doc);
-  docCenter(doc, 'توقيع المندوب', 20, '600');
-  docCenter(doc, '..............................', 20, '400');
+  slipSignLines().forEach(function(ln){ docCenter(doc, ln, 20, '600'); });
+  if(slipFootLine()) docCenter(doc, slipFootLine(), 20, '400');
   return cropDoc(doc);
 }
 /* تصفية آخر اليوم: باع كام، حصّل كام، فاضل معاه إيه، وسلّم كام */
@@ -2257,6 +2303,7 @@ function saleSheet(sale){
     '<div class="sh-foot" style="text-align:start;margin-top:0">ده رصيد الحساب كله (فواتير قديمة + الفاتورة دي)، مش الفاتورة دي لوحدها.</div>' +
     '<div class="sh-sep"></div>' +
     '<div class="sh-foot">شكراً لتعاملكم معنا · البيع لمن هم فوق 18 سنة</div>' +
+    (slipFootLine() ? '<div class="sh-foot">' + esc(slipFootLine()) + '</div>' : '') +
     '</div>';
   return out;
 }
@@ -2304,7 +2351,8 @@ function statementSheet(c){
     '<div class="sh-tot"><span>إجمالي المشتريات</span><span>' + money(total(c.id)) + '</span></div>' +
     '<div class="sh-tot"><span>دفع</span><span>' + money(paid(c.id)) + '</span></div>' +
     '<div class="sh-tot big"><span>' + (b >= 0 ? 'الباقي عليه' : 'ليه عندنا') + '</span><span>' + money(Math.abs(b)) + '</span></div>' +
-    '<div class="sh-sep"></div><div class="sh-foot">شكراً لتعاملكم معنا</div></div>';
+    '<div class="sh-sep"></div><div class="sh-foot">شكراً لتعاملكم معنا</div>' +
+    (slipFootLine() ? '<div class="sh-foot">' + esc(slipFootLine()) + '</div>' : '') + '</div>';
   return out;
 }
 function viewStatement(){
@@ -3555,6 +3603,7 @@ function drawInvoiceReceipt(sale){
   docSep(doc);
   docCenter(doc, 'شكراً لتعاملكم معنا', 20, '600');
   docCenter(doc, 'البيع لمن هم فوق 18 سنة', 18, '400');
+  if(slipFootLine()) docCenter(doc, slipFootLine(), 20, '400');
   return cropDoc(doc);
 }
 function drawStatementReceipt(c){
@@ -3578,6 +3627,7 @@ function drawStatementReceipt(c){
   docTotal(doc, b >= 0 ? 'الباقي عليه' : 'ليه عندنا', cash(Math.abs(b)), true);
   docSep(doc);
   docCenter(doc, 'شكراً لتعاملكم معنا', 20, '600');
+  if(slipFootLine()) docCenter(doc, slipFootLine(), 20, '400');
   return cropDoc(doc);
 }
 function drawTestReceipt(){
@@ -4298,12 +4348,25 @@ document.addEventListener('click', function(ev){
     ui.screen = 'manage'; ui.deleting = null; ui.openCustomer = null; ui.paying = null;
     ui.peId = null; ui.peDraft = null; ui.peMsg = ''; ui.supply = null; ui.assignId = null;
     ui.repKey = null; ui.showBackup = false; ui.restoring = false; ui.restoreText = ''; ui.restoreError = '';
+    ui.paperMsg = null;
     render();
   }
   else if(act === 'save-shop'){
     db.shop = {name:(document.getElementById('shop-name').value||'').trim(), phone:(document.getElementById('shop-phone').value||'').trim()};
     if(window.SYNC && window.SYNC.saveShop) window.SYNC.saveShop(db.shop);
     saveDB(); render();
+  }
+  else if(act === 'save-paper'){
+    if(!amOwner()) return;
+    var sgEl = document.getElementById('paper-sign'), ftEl = document.getElementById('paper-foot');
+    var sval = sgEl ? sgEl.value.replace(/\r/g, '').trim() : '';
+    db.shop = db.shop || {name:'', phone:'', sign:'', foot:''};
+    db.shop.sign = (sval === SIGN_DEFAULT.trim()) ? '' : sval;
+    db.shop.foot = ftEl ? ftEl.value.trim() : '';
+    if(window.SYNC && window.SYNC.saveShop) window.SYNC.saveShop(db.shop);
+    saveDB();
+    ui.paperMsg = {ok:true, text:'اتحفظ. أي ورقة تتطبع من دلوقتي هتطلع بالكلام ده.'};
+    render();
   }
   else if(act === 'save-copy'){
     var ok = download('shop-' + stamp() + '.html', snapshotHTML(), 'text/html;charset=utf-8');
