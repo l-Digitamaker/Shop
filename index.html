@@ -664,7 +664,7 @@ button.mini.danger{color:var(--red);border-color:#eccac2}
 .sl-p span{font-size:10px;color:var(--ink3)}
 .sl-p input{height:32px;border-radius:11px;font-size:14px;font-weight:700}
 /* ===== سطر الدفع: بلوك أخضر ممتلئ ===== */
-.payrow{background:var(--green);border:1px solid var(--green);border-radius:18px;padding:9px 11px;
+.payrow{background:var(--green);border:1px solid var(--green);border-radius:18px;padding:9px 11px;padding-left:62px;
   gap:8px;margin:8px 0 2px;box-shadow:0 8px 18px -12px rgba(13,63,36,.9)}
 .payrow .pin input{height:40px;border-radius:12px;background:#fff;border:0;font-size:16px;color:var(--ink)}
 .payrow .pin span{font-size:10.5px;color:rgba(255,255,255,.78);font-weight:700}
@@ -3207,7 +3207,6 @@ function saleSheet(sale){
     '<div class="sh-legend">خ = خرطوشة · ك = كرتونة</div><div class="sh-sep"></div>' +
     '<div class="sh-tot big"><span>الإجمالي</span><span>' + money(sale.total) + '</span></div>' +
     '<div class="sh-tot"><span>دفع مع الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
-    mixSheetRows(payMixOfSale(sale.id)) +
     '<div class="sh-tot"><span>الباقي الأجل على العميل</span><span>' + money(Math.max(0, left)) + '</span></div>' +
     (c && limitOf(c) > 0 ? '<div class="sh-tot"><span>حد الأجل</span><span>' + money(limitOf(c)) + '</span></div>' : '') +
     '<div class="sh-foot" style="text-align:start;margin-top:0">ده رصيد الحساب كله (فواتير قديمة + الفاتورة دي)، مش الفاتورة دي لوحدها.</div>' +
@@ -4011,6 +4010,12 @@ function payDialog(sum, c){
   var out = '<div class="panel" style="margin:0"><div class="head"><b>دفع الفاتورة</b>' +
     '<button class="close" data-act="pay-cancel" aria-label="إلغاء">×</button></div>';
   out += '<div class="paytotal" style="margin:0 0 10px"><span>إجمالي الفاتورة</span><b>' + money(sum) + '</b></div>';
+  /* طريقة الدفع: اختيار واحد بيحط الفلوس كلها في الطريقة دي (أو قسّمها من الخانات تحت) */
+  var oneMethod = '';
+  PAY_METHODS.forEach(function(x){ if(Math.abs(num(mx[x.id]) - paid) < 0.005 && paid > 0) oneMethod = x.id; });
+  out += '<div class="field"><span>طريقة الدفع</span><div class="chips">' +
+    PAY_METHODS.map(function(x){ return chip('pd-method', x.id, x.label, oneMethod === x.id); }).join('') +
+    '</div></div>';
   PAY_METHODS.forEach(function(x){
     out += '<div class="pmline"><span class="pmname">' + x.label + '</span>' +
       '<input type="text" class="num" data-act="pd-mix" data-m="' + x.id + '" inputmode="decimal" value="' + fmtQ(num(mx[x.id])) + '" aria-label="' + x.label + '"></div>';
@@ -6398,6 +6403,14 @@ document.addEventListener('click', function(ev){
   else if(act === 'pay-cancel'){ ui.payDlg = false; render(); }
   else if(act === 'pd-full'){ var sum2 = Math.round(cartSum()*100)/100; ui.payMix = {cash:sum2, vf:0, insta:0}; ui.salePaid = sum2; render(); }
   else if(act === 'pd-zero'){ ui.payMix = {cash:0, vf:0, insta:0}; ui.salePaid = 0; render(); }
+  else if(act === 'pd-method'){
+    var pdm = el.getAttribute('data-val') || 'cash';
+    var pdSum = Math.round(cartSum() * 100) / 100;
+    ui.payMix = {cash:0, vf:0, insta:0};
+    ui.payMix[pdm] = pdSum;
+    ui.payMethod = pdm;
+    render();
+  }
   else if(act === 'pay-save'){
     var fpNow = !!ui.forcePrint; ui.forcePrint = false;
     var aeQ = document.activeElement;
