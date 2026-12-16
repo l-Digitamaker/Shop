@@ -11,9 +11,16 @@
   /* آخر مزامنة بتتحفظ على الجهاز عشان تفضل باينة بعد ما يقفل ويفتح */
   var LS_KEY = 'shop-lastsync-v1';
   var pendingDocs = {};
+  /* تغييرات اتبعتت من الجهاز ولسه مستنية تأكيد السيرفر — بتتحسب حتى وانت أوفلاين */
+  var localPending = {};
   function saveLastSync(){ try{ window.localStorage.setItem(LS_KEY, String(S.lastSync || 0)); }catch(e){} }
   try{ S.lastSync = num(window.localStorage.getItem(LS_KEY)) || 0; }catch(e){}
-  S.pendingCount = function(){ return Object.keys(pendingDocs).length; };
+  S.pendingCount = function(){
+    var all = {};
+    Object.keys(pendingDocs).forEach(function(k){ all[k] = 1; });
+    Object.keys(localPending).forEach(function(k){ all[k] = 1; });
+    return Object.keys(all).length;
+  };
   window.SYNC = S;
   if(!CFG || !CFG.apiKey || !fb) return;
 
@@ -185,9 +192,9 @@
     if(!S.online) return '<div class="banner bad">مفيش نت · شغال على بيانات الموبايل' +
       (pend ? ' · ' + pendText(pend) + ' لسه ما اتبعتوش' : ' · كل حاجة محفوظة على الجهاز') +
       (last ? ' · آخر مزامنة ' + last : '') + '</div>';
+    if(S.err) return '<div class="banner bad">مشكلة في التزامن: ' + esc(S.err) + '</div>';
     if(S.draining || pend) return '<div class="banner wait">بنزامن…' +
       (pend ? ' فاضل ' + pendText(pend) : '') + (last ? ' · آخر مزامنة ' + last : '') + '</div>';
-    if(S.err) return '<div class="banner bad">مشكلة في التزامن: ' + esc(S.err) + '</div>';
     return '<div class="banner ok">متزامن مع المحل' + (last ? ' · آخر مزامنة ' + last : '') + '</div>';
   };
 
@@ -264,11 +271,17 @@
     }
     var loc = findRec(col, rec.id);
     if(loc) loc.updatedAt = copy.updatedAt;
+    var lkey = col + ':' + String(rec.id);
+    localPending[lkey] = 1; S.pending = S.pendingCount(); r();
     store.collection('shops').doc(S.shopId).collection(col).doc(String(rec.id)).set(copy).then(function(){
+      delete localPending[lkey];
       S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
-      if(S.online === false){ S.online = true; r(); }
+      S.pending = S.pendingCount();
+      if(S.online === false){ S.online = true; }
+      r();
     }).catch(function(e){
-      S.err = arErr(e); S.ok = false; r();
+      delete localPending[lkey];
+      S.err = arErr(e); S.ok = false; S.pending = S.pendingCount(); r();
     });
   };
 
