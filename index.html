@@ -633,6 +633,72 @@ footer{color:var(--ink3);border-top:1px solid var(--hair);font-size:11.5px}
 .actions>button[data-act="new-product"]{width:100%}
 .banner{border-radius:14px;font-size:11.5px;line-height:1.6}
 </style>
+<style id="fontscale">
+/* ===== حجم الخط: بيتحكم من إدارة ← إعدادات، وبيتطبق على الشاشة بس ===== */
+:root{--fs:1; --fs-nav:1}
+html[data-fs="s"]{--fs:.92; --fs-nav:.96}
+html[data-fs="m"]{--fs:1; --fs-nav:1}
+html[data-fs="l"]{--fs:1.14; --fs-nav:1.06}
+html[data-fs="xl"]{--fs:1.26; --fs-nav:1.1}
+body{font-size:calc(15px * var(--fs))}
+.topbar h1{font-size:calc(13.5px * var(--fs))}
+.topbar .fact{font-size:calc(10.5px * var(--fs))}
+nav button{font-size:calc(9.5px * var(--fs-nav))}
+nav button .nb{font-size:calc(8.5px * var(--fs-nav))}
+.slabel{font-size:calc(10.5px * var(--fs))}
+.wschips .chip{font-size:calc(10px * var(--fs))}
+.picked b{font-size:calc(13px * var(--fs))}
+.picked i{font-size:calc(10px * var(--fs))}
+input[type=text],input[type=search],input[type=password],textarea{font-size:calc(14.5px * var(--fs))}
+.qbtn{font-size:calc(12px * var(--fs))}
+.chip{font-size:calc(12px * var(--fs))}
+.sl-name{font-size:calc(13px * var(--fs))}
+.sl-sum{font-size:calc(14.5px * var(--fs))}
+.sl-p span{font-size:calc(10px * var(--fs))}
+.sl-p input{font-size:calc(14px * var(--fs))}
+.qtyin{font-size:calc(14px * var(--fs))}
+.step button{font-size:calc(15px * var(--fs))}
+.payrow .pin input{font-size:calc(16px * var(--fs))}
+.payrow .pin span{font-size:calc(10.5px * var(--fs))}
+.payrow .pchips .chip{font-size:calc(11px * var(--fs))}
+.payrow .pnote{font-size:calc(11.5px * var(--fs))}
+.banner{font-size:calc(11.5px * var(--fs))}
+.remainbig,.remainbig *{font-size:calc(12px * var(--fs))}
+.salebar .sb-i b{font-size:calc(22px * var(--fs))}
+.salebar .sb-i i{font-size:calc(9.5px * var(--fs))}
+.salebar button{font-size:calc(13px * var(--fs))}
+.salebar #save-sale-btn{font-size:calc(14px * var(--fs))}
+.row .name,.item .name,.prow .name{font-size:calc(13.5px * var(--fs))}
+.row .detail,.prow .detail{font-size:calc(11.5px * var(--fs))}
+.row .val,.prow .val{font-size:calc(13px * var(--fs))}
+h2{font-size:calc(16px * var(--fs))}
+.stat b{font-size:calc(17px * var(--fs))}
+.stat span{font-size:calc(10.5px * var(--fs))}
+.note,.empty,.count{font-size:calc(12px * var(--fs))}
+button.primary,button.secondary,a.btn{font-size:calc(14px * var(--fs))}
+button.mini{font-size:calc(12px * var(--fs))}
+label.field span{font-size:calc(11px * var(--fs))}
+.mlab{font-size:calc(14.5px * var(--fs))}
+.mdet{font-size:calc(11.5px * var(--fs))}
+footer{font-size:calc(11.5px * var(--fs))}
+/* كارت المعاينة في الإعدادات */
+.fschips{gap:8px}
+.fschips .chip{min-height:44px;padding:0 14px;font-size:calc(12.5px * var(--fs))}
+.fssample{background:var(--white);border:1px solid var(--hair);border-radius:16px;padding:12px 13px}
+.fsline{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--hair)}
+.fsline:last-of-type{border-bottom:0}
+.fsline b{font-size:calc(13px * var(--fs));font-weight:700;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fsline span{font-size:calc(11.5px * var(--fs));color:var(--ink3);flex:none}
+.fsline i{font-size:calc(14.5px * var(--fs));font-style:normal;font-weight:700;flex:none;color:var(--green)}
+.fstot{display:flex;align-items:baseline;justify-content:space-between;margin:8px 0 2px;padding-top:8px;border-top:1px solid var(--hair)}
+.fstot span{font-size:calc(11.5px * var(--fs));color:var(--ink3);font-weight:700}
+.fstot b{font-size:calc(20px * var(--fs));font-weight:800;color:var(--green);font-variant-numeric:tabular-nums}
+.fsbtns{display:flex;gap:8px;margin-top:10px}
+.fsbtn,.fsbtn2{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:12px;
+  font-size:calc(14px * var(--fs));font-weight:800}
+.fsbtn{background:var(--green-2);color:#fff}
+.fsbtn2{background:var(--raised);color:var(--green);border:1px solid var(--hair)}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -721,7 +787,8 @@ function normalize(raw){
         cost:num(m.cost)};
     }),
     shop: {name: raw.shop && raw.shop.name ? String(raw.shop.name) : '', phone: raw.shop && raw.shop.phone ? String(raw.shop.phone) : '',
-      sign: raw.shop && raw.shop.sign ? String(raw.shop.sign) : '', foot: raw.shop && raw.shop.foot ? String(raw.shop.foot) : ''}
+      sign: raw.shop && raw.shop.sign ? String(raw.shop.sign) : '', foot: raw.shop && raw.shop.foot ? String(raw.shop.foot) : '',
+      limit: num(raw.shop && raw.shop.limit)}
   };
 }
 function readSeed(){
@@ -1016,8 +1083,35 @@ var ui = {
   storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}, repDate:'', repMode:'day',
   salePaid:null, openDebt:null, repKey:null, custRep:'', assignId:null, assignFilter:'all', profitRange:'month', supMsg:'',
   cpFor:null, cpProduct:null, cpQuery:'', cpMsg:'', undo:null, cartPrice:{}, autoPrint:true, cashMode:false,
-  allocUid:null, allocDraft:null, allocEditing:false, allocMsg:''
+  allocUid:null, allocDraft:null, allocEditing:false, allocMsg:'', fontStep:1, stMsg:'', impDraft:null
 };
+/* حجم الخط: ٤ درجات، بتتحفظ على الجهاز وبتتطبق على البرنامج كله.
+   الورق اللي بيتطبع ليه مقاسه الثابت — الإعداد للشاشة بس. */
+var FONT_KEY = 'shop-fontstep-v1';
+var FONT_STEPS = [
+  {id:'s',  label:'صغير',      scale:0.92, nav:0.96},
+  {id:'m',  label:'عادي',      scale:1,    nav:1},
+  {id:'l',  label:'كبير',      scale:1.14, nav:1.06},
+  {id:'xl', label:'كبير جداً', scale:1.26, nav:1.1}
+];
+function fontIndexById(id){
+  for(var i = 0; i < FONT_STEPS.length; i++) if(FONT_STEPS[i].id === id) return i;
+  return 1;
+}
+function applyFont(){
+  var st = FONT_STEPS[ui.fontStep] || FONT_STEPS[1];
+  var root = document.documentElement;
+  root.setAttribute('data-fs', st.id);
+  root.style.setProperty('--fs', String(st.scale));
+  root.style.setProperty('--fs-nav', String(st.nav));
+}
+function setFont(i){
+  i = Math.max(0, Math.min(FONT_STEPS.length - 1, Number(i) || 0));
+  ui.fontStep = i;
+  try{ window.localStorage.setItem(FONT_KEY, FONT_STEPS[i].id); }catch(e){}
+  applyFont();
+  render();
+}
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
 var banner = document.getElementById('banner');
@@ -1286,6 +1380,7 @@ function render(){
   else if(ui.screen === 'team') app.innerHTML = viewTeam();
   else if(ui.screen === 'rep-log') app.innerHTML = viewRepLog();
   else if(ui.screen === 'manage') app.innerHTML = viewManage();
+  else if(ui.screen === 'settings') app.innerHTML = viewSettings();
   else if(ui.screen === 'supply') app.innerHTML = viewSupply();
   else if(ui.screen === 'profit') app.innerHTML = viewProfit();
   else if(ui.screen === 'repperf') app.innerHTML = viewRepPerf();
@@ -1335,7 +1430,8 @@ function manageIcon(kind){
     profit:'<path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v6h-6"/>',
     assign:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 11a3 3 0 1 0 0-6"/><path d="M21 20c0-2.4-1.3-4.4-3.3-5.4"/>',
     printer:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
-    summary:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/>'
+    summary:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/>',
+    settings:'<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.7 5.7l2.1 2.1M16.2 16.2l2.1 2.1M18.3 5.7l-2.1 2.1M7.8 16.2l-2.1 2.1"/>'
   };
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (p[kind] || '') + '</svg>';
 }
@@ -1399,6 +1495,115 @@ function allocAlertDay(){
   try{ return window.localStorage.getItem('alloc-alert-day-v1') || ''; }catch(e){ return ''; }
 }
 function allocAlertDismissed(){ return allocAlertDay() === todayKey(); }
+function shopDefaultLimit(){ return num(db.shop && db.shop.limit); }
+/* ملف النسخة الاحتياطية: كل الداتا + إعدادات الجهاز */
+function bkExportObj(){
+  return {
+    app:'shop', kind:'backup', version:2, at:new Date().toISOString(),
+    data: db,
+    settings: {
+      font: (FONT_STEPS[ui.fontStep] || FONT_STEPS[1]).id,
+      paper: ui.printSize,
+      printer: {width: bt.width, name: bt.name || '', lang: bt.lang}
+    }
+  };
+}
+function bkCounts(d){
+  d = d || db;
+  return {products:(d.products||[]).length, customers:(d.customers||[]).length,
+          sales:(d.sales||[]).length, payments:(d.payments||[]).length,
+          moves:(d.moves||[]).length, allocs:(d.allocs||[]).length};
+}
+/* بيقبل ملف النسخة الجديد، أو نسخة قديمة (داتا لوحدها)، أو ملف البرنامج بالكامل */
+function parseBackup(text){
+  var obj = null;
+  try{ obj = JSON.parse(text); }catch(e){}
+  if(!obj && /<html/i.test(text)){
+    var mm = text.match(/<script id="seed" type="application\/json">([\s\S]*?)<\/script>/);
+    if(mm){ try{ obj = JSON.parse(mm[1]); }catch(e){} }
+  }
+  if(!obj || typeof obj !== 'object') return null;
+  var data = (obj.data && Array.isArray(obj.data.products)) ? obj.data : obj;
+  var next = normalize(data);
+  if(!next) return null;
+  return {db: next, settings: (obj.settings && typeof obj.settings === 'object') ? obj.settings : null, at: String(obj.at || '')};
+}
+function viewSettings(){
+  var owner = amOwner();
+  var cur = FONT_STEPS[ui.fontStep] || FONT_STEPS[1];
+  var out = backBar() + '<h2>إعدادات</h2>';
+  out += '<p class="note" style="margin:-4px 0 12px">' + (owner
+    ? 'حجم الخط وإعدادات الطابعة لأي حد. باقي الإعدادات لصاحب المحل بس.'
+    : 'اللي متاح للمندوب: حجم الخط وإعدادات الطابعة.') + '</p>';
+
+  /* ١) حجم الخط — للكل */
+  out += '<div class="panel"><div class="head"><b>حجم الخط</b></div>';
+  out += '<div class="chips fschips">' + FONT_STEPS.map(function(st, i){
+    return '<button class="chip" data-act="set-font" data-id="' + i + '" aria-pressed="' + (i === ui.fontStep) + '">' + st.label + '</button>';
+  }).join('') + '</div>';
+  out += '<p class="note" style="margin:2px 0 10px">المقاس الحالي: <b>' + cur.label + '</b>. جرّب وانت شايف السطور تحت.</p>';
+  out += '<div class="fssample">' +
+    '<div class="fsline"><b>مارلبورو أحمر</b><span>2 خرطوشة</span><i>120 ج.م</i></div>' +
+    '<div class="fsline"><b>إل إم أزرق</b><span>1 خرطوشة</span><i>45 ج.م</i></div>' +
+    '<div class="fstot"><span>الإجمالي</span><b>165 ج.م</b></div>' +
+    '<div class="fsbtns"><span class="fsbtn">تسجيل البيع</span><span class="fsbtn2">طباعة</span></div>' +
+    '</div></div>';
+
+  /* ٢) الطابعة — للكل */
+  out += '<div class="panel"><div class="head"><b>الطابعة</b></div>';
+  out += '<p class="note" style="margin:0 0 8px">مقاس الورق اللي بتطبع عليه.</p>';
+  out += '<div class="chips">' +
+    [['58','رول 58 مم'],['80','رول 80 مم'],['a4','A4']].map(function(x){
+      return '<button class="chip" data-act="set-size" data-size="' + x[0] + '" aria-pressed="' + (ui.printSize === x[0]) + '">' + x[1] + '</button>';
+    }).join('') + '</div>';
+  out += '<p class="note" style="margin:10px 0 0">' + (bt.name
+    ? 'الطابعة المحفوظة: <b>' + esc(bt.name) + '</b>' + (btConnected() ? ' · متوصلة دلوقتي' : ' · مش متوصلة دلوقتي')
+    : 'مفيش طابعة بلوتوث متوصلة.') + '</p>';
+  out += '<div class="actions"><button class="secondary" data-screen="printer">توصيل الطابعة واختبارها</button></div></div>';
+
+  if(ui.stMsg) out += '<p class="banner ok">' + esc(ui.stMsg) + '</p>';
+
+  if(owner){
+    /* ٣) اسم المحل والفوتر */
+    out += '<div class="panel"><div class="head"><b>اسم المحل والفوتر</b></div>';
+    out += '<p class="note" style="margin:0 0 10px">الاسم بيطلع فوق كل فاتورة وكشف، والفوتر سطر واحد في آخر الورقة.</p>';
+    out += '<label class="field"><span>اسم المحل</span><input type="text" id="st-shop-name" value="' + esc((db.shop && db.shop.name) || '') + '" placeholder="اسم المحل"></label>';
+    out += '<label class="field"><span>سطر الفوتر (آخر كل ورقة)</span><input type="text" id="st-shop-foot" value="' + esc((db.shop && db.shop.foot) || '') + '" placeholder="مثال: للتواصل 01001234567"></label>';
+    out += '<div class="actions"><button class="primary" data-act="save-shop-info">حفظ</button></div></div>';
+
+    /* ٤) حد الأجل الافتراضي */
+    out += '<div class="panel"><div class="head"><b>حد الأجل الافتراضي</b></div>';
+    out += '<p class="note" style="margin:0 0 10px">بيتحط لوحده لأي عميل جديد تسجله. تقدر تغيّره لكل عميل لوحده بعد كده. سيبها فاضية = من غير حد.</p>';
+    out += '<label class="field"><span>الحد (ج.م)</span><input type="text" class="num" inputmode="decimal" id="st-limit" value="' + (shopDefaultLimit() > 0 ? fmtQ(shopDefaultLimit()) : '') + '" placeholder="مثال: 500"></label>';
+    out += '<div class="actions"><button class="primary" data-act="save-default-limit">حفظ</button></div></div>';
+
+    /* ٥) النسخة الاحتياطية */
+    var c = bkCounts();
+    out += '<div class="panel"><div class="head"><b>النسخة الاحتياطية</b></div>';
+    out += '<p class="note" style="margin:0 0 10px">الملف بيطلع كل حاجة في البرنامج: ' + qty(c.products) + ' صنف، ' +
+      qty(c.customers) + ' عميل، ' + qty(c.sales) + ' فاتورة، ' + qty(c.payments) + ' دفعة، ' + qty(c.moves) + ' حركة مخزن، ' +
+      qty(c.allocs) + ' توريد مندوب، واسم المحل والفوتر وحد الأجل، وكمان إعدادات الجهاز (حجم الخط ومقاس الورق والطابعة).</p>';
+    out += '<div class="actions"><button class="primary" data-act="settings-export">تنزيل ملف النسخة</button>' +
+      '<button class="secondary" data-act="settings-import-pick">استيراد نسخة</button></div>';
+    out += '<p class="note" style="margin:10px 0 0">الاستيراد بيستبدل اللي على الجهاز بلي في الملف — مش بيضيف فوقه. البرنامج بيسألك قبلها، وبياخد نسخة من الوضع الحالي الأول عشان تقدر ترجع.</p>';
+    out += '<input type="file" id="settings-file" accept=".json,.html,.htm,application/json,text/html" style="display:none">';
+    if(ui.impDraft){
+      var d = ui.impDraft, ic = bkCounts(d.db);
+      out += '<div class="panel" style="margin:12px 0 0;background:var(--raised)">' +
+        '<div class="head"><b>تأكيد الاستيراد</b></div>' +
+        '<p class="note" style="margin:0 0 8px">الملف: <b>' + esc(d.name || 'نسخة') + '</b>' + (d.at ? ' · ' + esc(shortDate(d.at)) : '') + '</p>' +
+        '<div class="line"><span class="m"><span class="t">الملف فيه</span><span class="d">' +
+          qty(ic.products) + ' صنف · ' + qty(ic.customers) + ' عميل · ' + qty(ic.sales) + ' فاتورة · ' + qty(ic.payments) + ' دفعة</span></span></div>' +
+        '<div class="line"><span class="m"><span class="t">على الجهاز دلوقتي</span><span class="d">' +
+          qty(c.products) + ' صنف · ' + qty(c.customers) + ' عميل · ' + qty(c.sales) + ' فاتورة · ' + qty(c.payments) + ' دفعة</span></span></div>' +
+        '<p class="banner bad" style="margin:10px 0">لو كملت، كل اللي على الجهاز هيتشال ويتحل محله اللي في الملف. البرنامج بياخد نسخة من الوضع الحالي الأول.</p>' +
+        '<div class="actions"><button class="primary" data-act="settings-import-yes">أيوه، استورد الملف ده</button>' +
+        '<button class="ghost" data-act="settings-import-no">لأ، إلغاء</button></div></div>';
+    }
+    out += '</div>';
+  }
+  return out;
+}
 function viewManage(){
   var owner = amOwner();
   var out = '<h2>إدارة</h2>';
@@ -1424,7 +1629,7 @@ function viewManage(){
   if(owner) g1 += mRow('monthend','accounts','كشوف آخر الشهر','كشف لكل العملاء جاهز واتساب');
   out += '<div class="mgroup">' + g1 + '</div>';
   var g2 = '';
-  g2 += mRow('printer','printer','الطابعة','حفظ الطابعة الحرارية وتوصيلها');
+  g2 += mRow('settings','settings','إعدادات','حجم الخط، الطابعة، نسخة احتياطية');
   if(owner) g2 += mRow('paper','summary','شكل الكشف والفاتورة','الكلام اللي في آخر كل ورقة تتطبع');
   if(owner) g2 += mRow('assign','assign','توزيع','مين مسؤول عن مين');
   g2 += mRow('summary','summary','الملخص','مبيعات النهاردة والنسخة الاحتياطية');
@@ -2366,7 +2571,9 @@ function customerForm(){
   return '<div class="panel"><div class="head"><b>' + (wsForm ? 'عميل جملة جديد' : 'عميل جديد') + '</b><button class="close" data-act="close-panel" aria-label="إغلاق">×</button></div>' +
     '<label class="field"><span>اسم العميل</span><input type="text" id="cf-name" placeholder="مثال: محمود"></label>' +
     '<label class="field"><span>رقم الموبايل</span><input type="text" class="num" inputmode="tel" id="cf-phone" placeholder="01xxxxxxxxx"></label>' +
-    (amOwner() ? '<label class="field"><span>حد الأجل (ج.م) — اختياري</span><input type="text" class="num" inputmode="decimal" id="cf-limit" placeholder="مثال: 500. فاضي = من غير حد"></label>' : '') +
+    (amOwner() ? '<label class="field"><span>حد الأجل (ج.م) — اختياري</span><input type="text" class="num" inputmode="decimal" id="cf-limit"' +
+      (shopDefaultLimit() > 0 ? ' value="' + fmtQ(shopDefaultLimit()) + '"' : '') +
+      ' placeholder="' + (shopDefaultLimit() > 0 ? 'الافتراضي ' + fmtQ(shopDefaultLimit()) : 'مثال: 500. فاضي = من غير حد') + '"></label>' : '') +
     (amOwner() && repsList().length ? '<div class="field"><span>العميل ده تابع لمين؟</span><div class="chips">' +
       chip('cust-rep','','مشترك (كل المندوبين)', !ui.custRep) +
       repsList().map(function(m){ return chip('cust-rep', m.uid, m.name || m.email || 'مندوب', ui.custRep === m.uid); }).join('') +
@@ -4425,6 +4632,66 @@ document.addEventListener('click', function(ev){
     setLineQty(lp, act === 'line-plus' ? curQ + 1 : Math.max(1, curQ - 1));
     render();
   }
+  else if(act === 'set-font'){ setFont(el.getAttribute('data-id')); }
+  else if(act === 'save-shop-info'){
+    if(!amOwner()) return;
+    var snEl = document.getElementById('st-shop-name'), sfEl = document.getElementById('st-shop-foot');
+    db.shop = db.shop || {};
+    db.shop.name = snEl ? snEl.value.trim() : (db.shop.name || '');
+    db.shop.foot = sfEl ? sfEl.value.trim() : (db.shop.foot || '');
+    saveDB();
+    if(window.SYNC && window.SYNC.saveShop) window.SYNC.saveShop(db.shop);
+    ui.stMsg = 'اتحفظ اسم المحل والفوتر.';
+    render();
+  }
+  else if(act === 'save-default-limit'){
+    if(!amOwner()) return;
+    var slEl = document.getElementById('st-limit');
+    var slV = slEl ? parseNum(slEl.value) : 0;
+    db.shop = db.shop || {};
+    db.shop.limit = (slV && slV > 0) ? Math.round(slV * 100) / 100 : 0;
+    saveDB();
+    ui.stMsg = db.shop.limit > 0 ? ('حد الأجل الافتراضي بقى ' + money(db.shop.limit) + ' لأي عميل جديد.') : 'بقى من غير حد أجل افتراضي.';
+    render();
+  }
+  else if(act === 'settings-export'){
+    if(!amOwner()) return;
+    var fname = 'shop-backup-' + stamp() + '.json';
+    var okDl = download(fname, JSON.stringify(bkExportObj(), null, 1), 'application/json');
+    ui.stMsg = okDl ? ('اتنزل ملف النسخة: ' + fname) : 'المتصفح مش عارف ينزّل الملف. جرّب من «الملخص ← نسخة احتياطية».';
+    render();
+  }
+  else if(act === 'settings-import-pick'){
+    if(!amOwner()) return;
+    var fi = document.getElementById('settings-file');
+    if(fi) fi.click();
+  }
+  else if(act === 'settings-import-no'){
+    ui.impDraft = null; ui.stMsg = ''; render();
+  }
+  else if(act === 'settings-import-yes'){
+    if(!amOwner()) return;
+    if(!ui.impDraft) return;
+    var draft = ui.impDraft;
+    dailyBackup(true, 'قبل الاستيراد');
+    db = draft.db;
+    saveDB();
+    /* إعدادات الجهاز اللي في الملف (لو موجودة) */
+    var st = draft.settings || {};
+    if(st.font){ ui.fontStep = fontIndexById(st.font); try{ window.localStorage.setItem(FONT_KEY, FONT_STEPS[ui.fontStep].id); }catch(e){} applyFont(); }
+    if(st.paper){ savePaper(st.paper); }
+    if(st.printer && typeof st.printer === 'object'){
+      if(num(st.printer.width) === 384) bt.width = 384;
+      if(st.printer.name) bt.name = String(st.printer.name);
+      if(st.printer.lang === 'tspl') bt.lang = 'tspl';
+      btSave();
+    }
+    ui.impDraft = null; ui.cart = {}; ui.cartPrice = {}; ui.unit = {}; ui.saleCustomer = null; ui.done = null;
+    ui.stMsg = 'اتستوردت النسخة. خد نسخة من الوضع القديم من «الملخص» لو حبيت ترجع.';
+    /* نرفع اللي اتغير للسحابة في الخلفية */
+    try{ if(window.SYNC && window.SYNC.resync) window.SYNC.resync(); }catch(e){}
+    render();
+  }
   else if(act === 'toggle-autoprint'){
     ui.autoPrint = !ui.autoPrint;
     try{ window.localStorage.setItem('shop-autoprint-v1', ui.autoPrint ? '1' : '0'); }catch(e){}
@@ -4768,6 +5035,22 @@ document.addEventListener('change', function(ev){
     setTimeout(function(){ if(ui.screen === 'sale') render(); }, 30);
     return;
   }
+  if(ev.target && ev.target.id === 'settings-file'){
+    var sfile = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if(!sfile || !amOwner()) return;
+    var sreader = new FileReader();
+    sreader.onload = function(){
+      var parsed = parseBackup(String(sreader.result));
+      if(!parsed){ ui.stMsg = ''; ui.impDraft = null; alertBox('الملف ده مش نسخة من البرنامج. اتأكد إنك اخترت الملف الصح.'); return; }
+      parsed.name = sfile.name;
+      ui.impDraft = parsed; ui.stMsg = '';
+      render();
+      window.scrollTo(0, 0);
+    };
+    sreader.readAsText(sfile);
+    return;
+  }
   if(ev.target && ev.target.id === 'restore-file'){
     var file = ev.target.files && ev.target.files[0];
     if(!file) return;
@@ -4796,6 +5079,8 @@ try{ var apv = window.localStorage.getItem('shop-autoprint-v1'); ui.autoPrint = 
 try{ var psv = window.localStorage.getItem(PS_KEY); if(psv === '58' || psv === '80' || psv === 'a4') ui.printSize = psv; }catch(e){}
 saveDB();
 renderBanner();
+try{ ui.fontStep = fontIndexById(window.localStorage.getItem(FONT_KEY) || 'm'); }catch(e){ ui.fontStep = 1; }
+applyFont();
 render();
 /* لو فيه طابعة محفوظة نوصل بيها لوحدنا من أول ما البرنامج يفتح وكل ما يرجع للشاشة */
 if(bt.deviceId || bt.name){ btReconnect().then(function(ok){ if(ok){ bt.ok = true; bt.status = 'متوصلة بـ ' + bt.name + '.'; render(); } }); }
