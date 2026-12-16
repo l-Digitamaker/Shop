@@ -6,7 +6,14 @@
   var CFG = window.FIREBASE_CONFIG || null;
   var fb = window.firebase || null;
   var S = {on:false, ready:true, user:null, member:null, shopId:'', code:'', status:'', ok:false, err:'',
-           view:'login', name:'', members:[], online:(navigator.onLine !== false), lastSync:0, busy:false};
+           view:'login', name:'', members:[], online:(navigator.onLine !== false), lastSync:0, busy:false,
+           draining:false, pending:0};
+  /* آخر مزامنة بتتحفظ على الجهاز عشان تفضل باينة بعد ما يقفل ويفتح */
+  var LS_KEY = 'shop-lastsync-v1';
+  var pendingDocs = {};
+  function saveLastSync(){ try{ window.localStorage.setItem(LS_KEY, String(S.lastSync || 0)); }catch(e){} }
+  try{ S.lastSync = num(window.localStorage.getItem(LS_KEY)) || 0; }catch(e){}
+  S.pendingCount = function(){ return Object.keys(pendingDocs).length; };
   window.SYNC = S;
   if(!CFG || !CFG.apiKey || !fb) return;
 
@@ -121,12 +128,34 @@
     return null;
   };
 
+  /* «متزامن» ماتتكتبش غير لما التطابور يخلص فعلاً */
+  S.flush = function(){
+    if(!S.on) return Promise.resolve();
+    S.draining = true; r();
+    return store.waitForPendingWrites().then(function(){
+      S.draining = false; S.ok = true; S.err = ''; S.lastSync = nowMs(); saveLastSync();
+      S.pending = S.pendingCount(); r();
+    }).catch(function(e){
+      S.draining = false; S.err = arErr(e); S.ok = false; r();
+    });
+  };
+  function pendText(n){
+    if(n === 1) return 'تغيير واحد';
+    if(n === 2) return 'تغييرين';
+    if(n <= 10) return qty(n) + ' تغييرات';
+    return qty(n) + ' تغيير';
+  }
   S.banner = function(){
     if(!S.on || !S.user || !S.shopId) return '';
+    var pend = num(S.pending) || 0;
+    var last = S.lastSync ? timeLabel(new Date(S.lastSync).toISOString()) : '';
+    if(!S.online) return '<div class="banner bad">مفيش نت · شغال على بيانات الموبايل' +
+      (pend ? ' · ' + pendText(pend) + ' لسه ما اتبعتوش' : ' · كل حاجة محفوظة على الجهاز') +
+      (last ? ' · آخر مزامنة ' + last : '') + '</div>';
+    if(S.draining || pend) return '<div class="banner wait">بنزامن…' +
+      (pend ? ' فاضل ' + pendText(pend) : '') + (last ? ' · آخر مزامنة ' + last : '') + '</div>';
     if(S.err) return '<div class="banner bad">مشكلة في التزامن: ' + esc(S.err) + '</div>';
-    if(!S.online) return '<div class="banner bad">مفيش نت. كل اللي بتسجله بيتحفظ على الجهاز وهيتزامن أول ما النت يرجع.</div>';
-    var t = S.lastSync ? timeLabel(new Date(S.lastSync).toISOString()) : '';
-    return '<div class="banner ok">متزامن مع المحل' + (t ? ' · آخر تحديث ' + t : '') + '</div>';
+    return '<div class="banner ok">متزامن مع المحل' + (last ? ' · آخر مزامنة ' + last : '') + '</div>';
   };
 
   S.summaryHTML = function(){
@@ -202,7 +231,7 @@
     var loc = findRec(col, rec.id);
     if(loc) loc.updatedAt = copy.updatedAt;
     store.collection('shops').doc(S.shopId).collection(col).doc(String(rec.id)).set(copy).then(function(){
-      S.lastSync = nowMs(); S.ok = true; S.err = '';
+      S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
       if(S.online === false){ S.online = true; r(); }
     }).catch(function(e){
       S.err = arErr(e); S.ok = false; r();
@@ -225,18 +254,27 @@
     var ref = store.collection('shops').doc(S.shopId).collection(col);
     var un = ref.onSnapshot(function(snap){
       var changed = false;
+      /* Firestore بيقول لنا أي مستند لسه بيتبعت للسيرفر — منه بنحسب «فاضل كام تغيير» */
+      try{
+        snap.docs.forEach(function(d){
+          var k = col + ':' + d.id;
+          if(d.metadata && d.metadata.hasPendingWrites) pendingDocs[k] = 1; else delete pendingDocs[k];
+        });
+        S.pending = S.pendingCount();
+      }catch(e){}
       snap.docChanges().forEach(function(ch){
         remote[col] = remote[col] || {};
         if(ch.type === 'removed'){
           if(dropRec(col, ch.doc.id)) changed = true;
           delete remote[col][ch.doc.id];
+          delete pendingDocs[col + ':' + ch.doc.id];
           return;
         }
         var data = ch.doc.data() || {};
         remote[col][ch.doc.id] = num(data.updatedAt);
         if(mergeDoc(col, ch.doc.id, data)) changed = true;
       });
-      S.lastSync = nowMs(); S.ok = true; S.err = '';
+      S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
       if(changed){ saveDB(); r(); }
       firsts++;
       if(firsts >= 5) setTimeout(pushAll, 400);
@@ -558,8 +596,12 @@
 
   window.addEventListener('online', function(){
     S.online = true; r();
-    /* المزامنة لوحدها أول ما النت يرجع */
-    setTimeout(function(){ if(S.on && S.shopId) S.resync(); }, 400);
+    /* المزامنة لوحدها أول ما النت يرجع، وبعد ما المستمعين يرجعوا بنستنى التطابور يخلص */
+    setTimeout(function(){
+      if(!S.on || !S.shopId) return;
+      S.resync();
+      setTimeout(function(){ S.flush(); }, 900);
+    }, 400);
   });
   window.addEventListener('offline', function(){ S.online = false; r(); });
 })();
