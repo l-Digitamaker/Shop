@@ -3203,12 +3203,16 @@ function saleSheet(sale){
     var nm = esc(l.name);
     out += '<tr><td>' + nm + '</td><td class="n">' + qty(l.qty) + ' ' + u + '</td><td class="n">' + money(l.price) + '</td><td class="n">' + money(l.price * l.qty) + '</td></tr>';
   });
+  var sheetUnits = sale.lines.reduce(function(a, l){
+    var q = num(l.qty);
+    return a + (l.unit === 'carton' ? q * (num(l.per) > 0 ? num(l.per) : cartonOf({})) : q);
+  }, 0);
   out += '</tbody></table>' +
     '<div class="sh-legend">خ = خرطوشة · ك = كرتونة</div><div class="sh-sep"></div>' +
+    '<div class="sh-tot"><span>إجمالي الكمية</span><span>' + qty(Math.round(sheetUnits * 100) / 100) + ' خرطوشة</span></div>' +
     '<div class="sh-tot big"><span>الإجمالي</span><span>' + money(sale.total) + '</span></div>' +
     '<div class="sh-tot"><span>دفع مع الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
     '<div class="sh-tot"><span>الباقي الأجل على العميل</span><span>' + money(Math.max(0, left)) + '</span></div>' +
-    (c && limitOf(c) > 0 ? '<div class="sh-tot"><span>حد الأجل</span><span>' + money(limitOf(c)) + '</span></div>' : '') +
     '<div class="sh-foot" style="text-align:start;margin-top:0">ده رصيد الحساب كله (فواتير قديمة + الفاتورة دي)، مش الفاتورة دي لوحدها.</div>' +
     '<div class="sh-sep"></div>' +
     '<div class="sh-foot">شكراً لتعاملكم معنا · البيع لمن هم فوق 18 سنة</div>' +
