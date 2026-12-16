@@ -7,7 +7,7 @@
   var fb = window.firebase || null;
   var S = {on:false, ready:true, user:null, member:null, shopId:'', code:'', status:'', ok:false, err:'',
            view:'login', name:'', members:[], online:(navigator.onLine !== false), lastSync:0, busy:false,
-           draining:false, pending:0};
+           draining:false, pending:0, local:false, loggedOut:false};
   /* آخر مزامنة بتتحفظ على الجهاز عشان تفضل باينة بعد ما يقفل ويفتح */
   var LS_KEY = 'shop-lastsync-v1';
   var pendingDocs = {};
@@ -18,6 +18,10 @@
   if(!CFG || !CFG.apiKey || !fb) return;
 
   S.on = true; S.ready = false;
+  /* البرنامج بيفتح فورًا من الداتا اللي على الجهاز. المزامنة في الخلفية بس،
+     ومبتوقفش الرسم ولا البيع ولا الطباعة ولا مرة. */
+  try{ hydrateLocal(); }catch(e){}
+  setTimeout(function(){ if(!S.ready){ S.ready = true; r(); } }, 4000);
 
   fb.initializeApp(CFG);
   var auth = fb.auth();
@@ -52,6 +56,32 @@
   function remembered(uid){
     var all = memAll();
     return (uid && all[uid]) ? all[uid] : null;
+  }
+  /* آخر جلسة محفوظة على الجهاز: منها البرنامج بيفتح على طول من غير ما يستنى الشبكة */
+  function localSession(){
+    var all = memAll(), best = null, uid = '';
+    for(var k in all){
+      if(!Object.prototype.hasOwnProperty.call(all, k)) continue;
+      var m = all[k];
+      if(m && m.shopId && (!best || num(m.at) > num(best.at))){ best = m; uid = k; }
+    }
+    if(!best){
+      var sid = savedShopId();
+      if(sid) best = {shopId:sid, role:'rep', name:'', code:'', at:0};
+    }
+    if(!best) return null;
+    return {uid:uid, shopId:best.shopId, role:best.role || 'rep', name:best.name || '', code:best.code || ''};
+  }
+  function hydrateLocal(){
+    try{ if(window.localStorage.getItem('shop-loggedout-v1') === '1') return false; }catch(e){}
+    var ls = localSession();
+    if(!ls) return false;
+    S.local = true;
+    if(!S.shopId) S.shopId = ls.shopId;
+    if(!S.code) S.code = ls.code || '';
+    if(!S.member) S.member = {name:ls.name, role:ls.role, email:'', code:ls.code || ''};
+    if(!S.user && ls.uid) S.user = {uid:ls.uid, email:'', local:true};
+    return true;
   }
   function forget(uid){
     try{
@@ -120,12 +150,15 @@
   S.gate = function(){
     if(!S.on) return null;
     var nav = document.getElementById('nav');
-    var need = (!S.ready || !S.user || !S.shopId);
-    if(nav) nav.style.display = need ? 'none' : '';
-    if(!S.ready) return loadingScreen();
-    if(!S.user) return loginScreen();
-    if(!S.shopId) return joinScreen();
-    return null;
+    var local = !!(S.shopId || S.local);
+    var out = null;
+    if(S.loggedOut && !S.user) out = loginScreen();      /* خروج صريح */
+    else if(local) out = null;                            /* عندنا جلسة محفوظة: البرنامج يفتح على طول */
+    else if(!S.ready) out = loadingScreen();              /* أول فتح على الجهاز ولسه بنشوف مين صاحبه */
+    else if(!S.user) out = loginScreen();
+    else out = joinScreen();
+    if(nav) nav.style.display = out ? 'none' : '';
+    return out;
   };
 
   /* «متزامن» ماتتكتبش غير لما التطابور يخلص فعلاً */
@@ -146,7 +179,7 @@
     return qty(n) + ' تغيير';
   }
   S.banner = function(){
-    if(!S.on || !S.user || !S.shopId) return '';
+    if(!S.on || !S.shopId) return '';
     var pend = num(S.pending) || 0;
     var last = S.lastSync ? timeLabel(new Date(S.lastSync).toISOString()) : '';
     if(!S.online) return '<div class="banner bad">مفيش نت · شغال على بيانات الموبايل' +
@@ -322,7 +355,7 @@
       ['products','customers','sales','payments','moves','allocs'].forEach(function(c){ watch(c, 0); });
       watchMembers();
     }, 400);
-    if(S.member && S.member.role === 'owner' && db.shop && db.shop.name){
+    if(S.member && S.member.role === 'owner' && S.user && S.user.uid && db.shop && db.shop.name){
       shopRef.set({name:db.shop.name, phone:db.shop.phone || '', ownerUid:S.user.uid, code:S.code, updatedAt:nowMs()}, {merge:true}).catch(function(){});
     }
   }
@@ -485,9 +518,16 @@
       if(old) mem = {shopId:old, code:'', name:'', role:'rep'};
     }
     if(mem && mem.shopId){
+      /* بندخل بالمحل المحفوظ على طول، وبعدها بنتأكد من السيرفر في الخلفية.
+         كده فتح البرنامج أوفلاين مش بيستنى أي طلب شبكة. */
+      enterShop(mem.shopId, null, mem);
       store.collection('shops').doc(mem.shopId).collection('members').doc(uid).get()
         .then(function(d){
-          if(d.exists){ enterShop(mem.shopId, d.data() || {}, mem); return; }
+          if(d.exists){
+            var dd = d.data() || {};
+            if((dd.role || '') !== (S.member && S.member.role) || (dd.name || '') !== (S.member && S.member.name)) enterShop(mem.shopId, dd, mem);
+            return;
+          }
           /* العضو اتشال من المحل: ننسى المحفوظ والربط ونرجعه للكود */
           forget(uid); clearBinding();
           backToJoin('حسابك مش مربوط بمحل دلوقتي. لو انت مندوب اطلب كود المحل من صاحب المحل.');
@@ -534,9 +574,14 @@
     S.ready = true;
     S.busy = false;
     if(!u){
+      S.loggedOut = false;
+      /* أوفلاين: مفيش تأكيد من السيرفر بس فيه جلسة محفوظة على الجهاز — نفضل شغالين عليها */
+      if(S.local){ r(); return; }
       S.member = null; S.shopId = ''; S.members = []; unsubAll();
       S.view = 'login'; S.err = ''; r(); return;
     }
+    S.loggedOut = false;
+    try{ window.localStorage.removeItem('shop-loggedout-v1'); }catch(e){}
     S.err = '';
     loadMembership();
   });
@@ -589,9 +634,11 @@
     }
     else if(a === 'logout'){
       unsubAll();
+      S.loggedOut = true; S.local = false; S.member = null; S.shopId = ''; S.members = [];
+      try{ window.localStorage.setItem('shop-loggedout-v1', '1'); }catch(e){}
       /* الخروج مش بيمسح محل الحساب: الرجوع دخول بإيميل وباسورد يدخل على طول */
       try{ window.localStorage.removeItem('shop-sync-v1'); }catch(e){}
-      auth.signOut();
+      auth.signOut(); r();
     }
   });
 
