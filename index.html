@@ -201,6 +201,9 @@ table.sh-lines td.n,table.sh-lines th.n{text-align:left;font-variant-numeric:tab
 .backbar button:active{background:var(--gwash)}
 .backbar svg{flex:none;display:block}
 .backbar+h2{margin-top:6px}
+/* لينك كروم + خانة اللينك اللي يتنسخ لو الأبلكيشن رفض يفتحه */
+.copyin{width:100%;margin-top:6px;min-height:40px;padding:0 10px;border:1px solid var(--hair);border-radius:8px;
+  background:#fff;font:inherit;font-size:12.5px;direction:ltr;text-align:left}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{min-height:40px;padding:0 12px;border:1px solid var(--hair);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;
   color:var(--ink2);cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
@@ -303,6 +306,7 @@ select{border:1px solid var(--gline);border-radius:12px;background:#fff;height:5
 .banner{border-radius:12px}
 .banner.ok{background:var(--gwash);color:#1d6b40;border:1px solid var(--gline)}
 .banner.bad{background:var(--redwash);border:1px solid #f0c9c9;color:#8d1f1f}
+.banner.wait{background:#fff6e0;border:1px solid #f0d9a8;color:#7a5a12}
 .note,.empty,.count,.btstate{color:var(--ink2)}
 .err{color:var(--red)}
 footer{border-top:1px solid var(--gline);color:var(--ink3)}
@@ -825,10 +829,79 @@ function printDocEmpty(){
   document.body.classList.remove('printdoc');
   setPageSize(ui.printSize);
 }
-function phonePrintNow(){
-  try{ window.print(); }
-  catch(e){ alertBox('المتصفح ده مش بيدعم الطباعة من الصفحة. افتح البرنامج من كروم على أندرويد وجرّب تاني.'); }
+/* =========================================================================
+   البيئة اللي البرنامج فاتح فيها: كروم ولا لأ.
+   نافذة ويب جوه تطبيق (زي أبلكيشن محمّل) مالهاش بلوتوث ولا قايمة طباعة،
+   فبنطلّع زرار واحد يفتح نفس اللينك في كروم بدل ما نسيبه يدوّر.
+   ========================================================================= */
+function isStandalone(){
+  try{
+    if(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    if(window.navigator.standalone === true) return true;
+  }catch(e){}
+  return false;
 }
+/* التطبيق المثبّت (TWA) بيفتح كروم نفسه من جوه، فمش محتاج «افتح في كروم» */
+function installedApp(){
+  try{
+    if(isStandalone()) return true;
+    var r = document.referrer || '';
+    if(r.indexOf('android-app://') === 0) return true;
+  }catch(e){}
+  return false;
+}
+function needChrome(){ return /Android/i.test(navigator.userAgent || '') && !btSupported() && !installedApp(); }
+function chromeIntent(){
+  var u = location.href.split('#')[0];
+  var m = /^https?:\/\/(.+)$/.exec(u);
+  if(/Android/i.test(navigator.userAgent || '') && m) return 'intent://' + m[1] + '#Intent;scheme=https;package=com.android.chrome;end';
+  return u;
+}
+var chromeHintOff = false;
+try{ chromeHintOff = window.localStorage.getItem('shop-chromehint-v1') === 'off'; }catch(e){}
+var printHintOn = false;
+var _printTry = 0;
+
+/* زرار واحد بيفتح كروم، وتحته اللينك نفسه للنسخ لو الأبلكيشن منع الفتح */
+function chromeButton(label){
+  if(installedApp()) return '';
+  var u = location.href.split('#')[0];
+  return '<div class="actions"><a class="btn" href="' + esc(chromeIntent()) + '">' + esc(label || 'افتح في كروم') + '</a></div>' +
+    '<p class="note">لو مفتحش، انسخ اللينك ده والصقه في كروم:<input class="copyin" readonly value="' + esc(u) + '" onclick="this.select()"></p>';
+}
+function chromeHintHTML(){
+  return '<div class="panel" style="margin:8px 0 12px">' +
+    '<div class="head"><b>الطباعة والبلوتوث مش شغالين في التطبيق ده</b><button class="close" data-act="chrome-hint-close" aria-label="إغلاق">×</button></div>' +
+    '<p class="note" style="margin:0 0 8px">البرنامج فاتح في نافذة ويب من غير كروم (زي أبلكيشن محمّل)، والنافذة دي مالهاش بلوتوث ولا قايمة طباعة. اضغط الزرار ده يفتح نفس البرنامج في كروم — نفس البيانات لأنها متزامنة مع المحل.</p>' +
+    chromeButton('افتح في كروم') + '</div>';
+}
+function printHintHTML(){
+  return '<div class="panel" style="margin:8px 0 12px">' +
+    '<div class="head"><b>قايمة الطباعة مفتحتش</b><button class="close" data-act="print-hint-close" aria-label="إغلاق">×</button></div>' +
+    '<p class="note" style="margin:0 0 8px">' + (installedApp()
+      ? 'قايمة الطباعة مفتحتش. اقفل البرنامج وافتحه تاني وجرّب، ولو لسه مفتحتش اطبع من كروم نفسه.'
+      : (needChrome()
+        ? 'المتصفح اللي فاتحه مابيفتحش قايمة الطباعة. افتح البرنامج في كروم واطبع من هناك.'
+        : 'المتصفح مافتحش قايمة الطباعة. افتح البرنامج في كروم واطبع من هناك.')) + '</p>' +
+    chromeButton('افتح في كروم') +
+    '<div class="actions">' + (btSupported() ? '<button class="secondary" data-act="print-hint-bt">اطبع بلوتوث</button>' : '') +
+    '<button class="ghost" data-act="print-hint-close">تمام</button></div></div>';
+}
+/* بنادي الطباعة، وبنشوف إذا المتصفح فتح قايمة الطباعة فعلاً (beforeprint).
+   لو مفتحهاش، بنطلّع رسالة فيها زرار كروم بدل ما يقعد يستنى حاجة مش هتحصل. */
+function printWithWatch(){
+  var id = ++_printTry, opened = false;
+  function onB(){ opened = true; }
+  try{ window.addEventListener('beforeprint', onB); }catch(e){}
+  try{ window.print(); }catch(e){}
+  setTimeout(function(){
+    try{ window.removeEventListener('beforeprint', onB); }catch(e){}
+    if(id !== _printTry) return;
+    if(opened){ if(printHintOn){ printHintOn = false; renderBanner(); } return; }
+    printHintOn = true; renderBanner();
+  }, 1500);
+}
+function phonePrintNow(){ printWithWatch(); }
 function phonePrintSale(sale){
   if(!sale) return false;
   printDocFill(saleSheet(sale), ui.printSize, 'sale');
@@ -858,12 +931,16 @@ function testSheet(){
 }
 function renderBanner(){
   var extra = (window.SYNC && window.SYNC.banner) ? window.SYNC.banner() : '';
-  if(storageOK && ui.screen !== 'store' && ui.screen !== 'summary'){ banner.innerHTML = extra; return; }
-  if(storageOK){
-    banner.innerHTML = '<div class="banner ok">البيانات بتتحفظ على الملف ده لوحده. محدش بيشوفها غيرك. خد نسخة احتياطية من الملخص كل فترة.</div>';
+  var base = '';
+  if(storageOK && ui.screen !== 'store' && ui.screen !== 'summary'){ base = extra; }
+  else if(storageOK){
+    /* في المخزون والملخص بنعرض حالة التزامن كمان، مش تنبيه النسخة الاحتياطية بس */
+    base = extra + '<div class="banner ok">البيانات بتتحفظ على الملف ده لوحده. محدش بيشوفها غيرك. خد نسخة احتياطية من الملخص كل فترة.</div>';
   } else {
-    banner.innerHTML = '<div class="banner bad">المتصفح ده مش بيسمح للصفحة تحفظ لوحدها. اشتغل عادي، وقبل ما تقفل اضغط «حفظ نسخة فيها البرنامج والبيانات» من الملخص، وافتح الملف الجديد بعد كده.</div>' + extra;
+    base = '<div class="banner bad">المتصفح ده مش بيسمح للصفحة تحفظ لوحدها. اشتغل عادي، وقبل ما تقفل اضغط «حفظ نسخة فيها البرنامج والبيانات» من الملخص، وافتح الملف الجديد بعد كده.</div>' + extra;
   }
+  var hint = printHintOn ? printHintHTML() : ((needChrome() && !chromeHintOff) ? chromeHintHTML() : '');
+  banner.innerHTML = hint + base;
 }
 
 var PP_KEY = 'shop-printpending-v1';
@@ -1238,7 +1315,8 @@ function viewPrinter(){
     '</div>';
   if(!btSupported()){
     out += '<div class="panel"><div class="head"><b>طباعة بلوتوث</b></div>' +
-      '<p class="note" style="margin:0">المتصفح ده مش بيدعم الطباعة البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد للبلوتوث، أو استخدم «الطباعة من الموبايل» فوق.</p></div>';
+      '<p class="note" style="margin:0 0 8px">المتصفح اللي فاتحه مابيدعمش البلوتوث من صفحة ويب. افتح البرنامج في كروم من الزرار ده، وهتلاقي البلوتوث والطباعة شغالين.</p>' +
+      chromeButton('افتح في كروم') + '</div>';
     return out;
   }
   out += '<div class="panel"><div class="head"><b>بحث عن طابعات</b></div>' +
@@ -1425,9 +1503,12 @@ function viewStore(){
   var missing = db.products.filter(function(p){ return p.price <= 0; }).length;
   var outCount = db.products.filter(function(p){ return p.price > 0 && stockOf(p) <= 0; }).length;
   var lowCount = db.products.filter(function(p){ return p.price > 0 && stockOf(p) > 0 && stockOf(p) <= 5; }).length;
+  var negCount = db.products.filter(function(p){ return stockOf(p) < 0; }).length;
   var out = '';
   if(ui.editing) out += productPanel();
   if(ui.deleting) out += deletePanel(ui.deleting);
+  /* عجز في المخزون: بيحصل لما أكتر من جهاز يبيع نفس الكمية وهو مفيش نت */
+  if(negCount) out += '<div class="banner bad">' + qty(negCount) + ' صنف مخزونه بالسالب. ده بيحصل لو أكتر من جهاز باع نفس الكمية وهو مفيش نت، أو التوريد اتسجل على جهازين. راجع الأصناف اللي مكتوب عليها «عجز» واعمل توريد بالفرق.</div>';
   out += '<div class="stats"><div class="stat"><span>أصناف</span><b>' + qty(db.products.length) + '</b></div>' +
          '<div class="stat"><span>قيمة المخزون (بسعر البيع)</span><b>' + money(stockValue()) + '</b></div></div>';
   if(amOwner()){
@@ -3203,7 +3284,8 @@ function btPanel(){
   var out = '<div class="panel noprint"><div class="head"><b>طباعة حرارية بلوتوث</b>' +
     '<button class="close" data-act="bt-close" aria-label="إغلاق">×</button></div>';
   if(!btSupported()){
-    out += '<p class="note" style="margin:0">المتصفح ده مش بيدعم الطباعة البلوتوث من صفحة ويب. افتح البرنامج من كروم على أندرويد، أو استخدم «الطباعة من الموبايل» واختار الطابعة من قايمة النظام.</p>';
+    out += '<p class="note" style="margin:0 0 8px">المتصفح اللي فاتحه مابيدعمش البلوتوث من صفحة ويب، ومابيفتحش قايمة الطباعة كمان. افتح البرنامج في كروم من الزرار ده، وهتلاقي الطباعة والبلوتوث شغالين.</p>' +
+      chromeButton('افتح في كروم');
     return out + '</div>';
   }
   out += '<p class="note" style="margin:0 0 10px">الطابعة لازم تكون شغالة ومقترنة من إعدادات البلوتوث في الموبايل، وموديلها يدعم ESC/POS ببلوتوث حديث (BLE).</p>';
@@ -3270,10 +3352,20 @@ document.addEventListener('click', function(ev){
   if(act === 'open-invoice'){ ui.lastScreen = ui.screen; ui.invoiceId = id; ui.screen = 'invoice'; render(); }
   else if(act === 'open-statement'){ ui.lastScreen = ui.screen; ui.statementId = id; ui.screen = 'statement'; render(); }
   else if(act === 'back-from-sheet'){ ui.screen = ui.lastScreen || 'store'; ui.invoiceId = null; ui.statementId = null; render(); }
-  else if(act === 'print'){ printDocEmpty(); setPageSize(ui.printSize); try{ window.print(); }catch(e){ alertBox('المتصفح ده مش بيدعم الطباعة من الصفحة. افتح البرنامج من كروم على أندرويد وجرّب تاني.'); } }
+  else if(act === 'print'){ printDocEmpty(); setPageSize(ui.printSize); printWithWatch(); }
   else if(act === 'set-size'){ savePaper(el.getAttribute('data-size')); render(); setPageSize(ui.printSize); }
   else if(act === 'paper-size'){ savePaper(el.getAttribute('data-val')); render(); }
   else if(act === 'phone-test'){ phonePrintTest(); }
+  else if(act === 'print-hint-close'){ printHintOn = false; renderBanner(); }
+  else if(act === 'print-hint-bt'){ printHintOn = false; bt.panel = true; render(); }
+  else if(act === 'chrome-hint-close'){ chromeHintOff = true; try{ window.localStorage.setItem('shop-chromehint-v1','off'); }catch(e){} renderBanner(); }
+  else if(act === 'open-in-chrome'){
+    var cu = chromeIntent();
+    try{
+      if(cu.indexOf('intent://') === 0) window.location.href = cu;
+      else window.open(cu, '_blank');
+    }catch(e){ try{ window.open(location.href, '_blank'); }catch(e2){} }
+  }
   else if(act === 'store-filter'){ ui.storeFilter = el.getAttribute('data-val') || 'all'; render(); }
   else if(act === 'open-debt'){ ui.openDebt = id; ui.debtMsg = ''; render(); }
   else if(act === 'close-debt'){ ui.openDebt = null; render(); }
