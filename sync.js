@@ -221,7 +221,7 @@
   function collArr(col){
     return col === 'products' ? db.products : col === 'customers' ? db.customers :
            col === 'sales' ? db.sales : col === 'payments' ? db.payments :
-           col === 'allocs' ? (db.allocs || []) : db.moves;
+           col === 'allocs' ? (db.allocs || []) : col === 'expenses' ? (db.expenses || []) : db.moves;
   }
   function findRec(col, id){
     var a = collArr(col);
@@ -275,7 +275,7 @@
   function pushAll(){
     if(pushedAll) return;
     pushedAll = true;
-    ['products','customers','sales','payments','moves','allocs'].forEach(function(col){
+    ['products','customers','sales','payments','moves','allocs','expenses'].forEach(function(col){
       collArr(col).forEach(function(rec){
         var rem = remote[col] ? remote[col][String(rec.id)] : undefined;
         if(rem === undefined || num(rec.updatedAt) > num(rem)) S.push(col, rec);
@@ -352,7 +352,7 @@
     }, function(e){}));
     setTimeout(function(){
       if(!S.shopId) return;
-      ['products','customers','sales','payments','moves','allocs'].forEach(function(c){ watch(c, 0); });
+      ['products','customers','sales','payments','moves','allocs','expenses'].forEach(function(c){ watch(c, 0); });
       watchMembers();
     }, 400);
     if(S.member && S.member.role === 'owner' && S.user && S.user.uid && db.shop && db.shop.name){
