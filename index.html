@@ -2340,7 +2340,7 @@ function saleSheet(sale){
     '<div class="sh-legend">خ = خرطوشة · ك = كرتونة</div><div class="sh-sep"></div>' +
     '<div class="sh-tot big"><span>الإجمالي</span><span>' + money(sale.total) + '</span></div>' +
     '<div class="sh-tot"><span>دفع مع الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
-    '<div class="sh-tot"><span>' + (left < -0.005 ? 'ليه عندنا' : 'الباقي الأجل على العميل') + '</span><span>' + money(Math.abs(left) < 0.005 ? 0 : Math.abs(left)) + '</span></div>' +
+    '<div class="sh-tot"><span>الباقي الأجل على العميل</span><span>' + money(Math.max(0, left)) + '</span></div>' +
     '<div class="sh-foot" style="text-align:start;margin-top:0">ده رصيد الحساب كله (فواتير قديمة + الفاتورة دي)، مش الفاتورة دي لوحدها.</div>' +
     '<div class="sh-sep"></div>' +
     '<div class="sh-foot">شكراً لتعاملكم معنا · البيع لمن هم فوق 18 سنة</div>' +
@@ -2534,12 +2534,11 @@ function waInvoiceText(sale){
       ' × ' + money(l.price) + ' = ' + money(l.price * l.qty);
   }).join('\n');
   var pd = salePaid(sale);
-  var bAll = c ? balance(c.id) : 0;
-  var b = Math.abs(bAll) < 0.005 ? 0 : Math.abs(bAll);
+  var b = c ? Math.max(0, balance(c.id)) : 0;
   return shopName() + '\nفاتورة #' + saleNo(sale) + ' · ' + shortDate(sale.at) + ' ' + timeLabel(sale.at) +
     (c ? '\nالعميل: ' + c.name : '') + '\n\n' + lines + '\n\nالإجمالي: ' + money(sale.total) +
     '\nالمدفوع: ' + money(pd) + (sale.total - pd > 0.005 ? '\nالباقي: ' + money(sale.total - pd) : '') +
-    (c ? (bAll < -0.005 ? '\nليه عندنا: ' + money(b) : '\nالباقي الأجل على العميل: ' + money(b)) : '') + '\n\nشكراً لتعاملكم معنا';
+    (c ? '\nالباقي الأجل على العميل: ' + money(b) : '') + '\n\nشكراً لتعاملكم معنا';
 }
 function waStatementText(c){
   var sales = db.sales.filter(function(s){ return s.customerId === c.id; }).sort(function(a,b){ return a.at < b.at ? 1 : -1; });
@@ -3653,7 +3652,7 @@ function drawInvoiceReceipt(sale){
   var left = c ? balance(c.id) : (sale.total - salePaid(sale));
   docTotal(doc, 'الإجمالي (ج.م)', cash(sale.total), true);
   docTotal(doc, 'دفع مع الفاتورة', cash(salePaid(sale)), false);
-  docTotal(doc, left < -0.005 ? 'ليه عندنا' : 'الباقي الأجل على العميل', cash(Math.abs(left) < 0.005 ? 0 : Math.abs(left)), false);
+  docTotal(doc, 'الباقي الأجل على العميل', cash(Math.max(0, left)), false);
   docSep(doc);
   docCenter(doc, 'شكراً لتعاملكم معنا', 20, '600');
   docCenter(doc, 'البيع لمن هم فوق 18 سنة', 18, '400');
