@@ -1350,6 +1350,17 @@ function ppCard(sale){
   var sent = ui.printState === 'sent';
   var out = '<div class="stephd"><span class="sn done">✓</span><b>فاتورة #' + qty(saleNo(sale)) + ' اتسجلت</b></div>';
   out += '<div class="panel"><div class="paytotal" style="margin:0 0 10px"><span>' + esc(c ? c.name : 'عميل') + '</span><b>' + money(sale.total) + '</b></div>';
+  var ppMix = payMixOfSale(sale.id);
+  var ppPaid = salePaid(sale);
+  var ppLeft = Math.round((sale.total - ppPaid)*100)/100;
+  out += '<div class="pmtots" style="margin:0 0 8px">' +
+    '<div class="pmtot"><span>اتدفع</span><b>' + money(ppPaid) + '</b></div>' +
+    '<div class="pmtot' + (ppLeft > 0.004 ? ' due' : '') + '"><span>آجل على الفاتورة</span><b>' + money(Math.max(0, ppLeft)) + '</b></div></div>';
+  if(ppMix.total > 0 && payMixText(ppMix)) out += '<p class="note" style="margin:0 0 6px">الدفع: ' + esc(payMixText(ppMix)) + '</p>';
+  if(c){
+    out += '<p class="note" style="margin:0 0 10px">رصيد الأجل عند ' + esc(c.name) + ' بقى <b>' + money(Math.max(0, balance(c.id))) + '</b>' +
+      (limitOf(c) > 0 ? ' · حد الأجل ' + money(limitOf(c)) + (Math.max(0, balance(c.id)) > limitOf(c) ? ' — <b style="color:#8d1f1f">فوق الحد</b>' : '') : '') + '</p>';
+  }
   out += '<p class="note" style="font-size:15px;font-weight:700;color:var(--ink)">' + (sent ? 'اتبعتت للطابعة. الورقة طلعت؟' : 'لازم تتأكد إن الفاتورة اتطبعت قبل ما تكتب فاتورة جديدة.') + '</p>';
   if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
   out += '<div class="actions">' +
@@ -1943,7 +1954,8 @@ function viewPrinter(){
     chip('bt-width', '384', 'رول 58مم (مكن الكروت)', bt.width === 384) + '</div></div>';
   out += '<div class="tools"><div class="chips">' +
     chip('bt-lang', 'escpos', 'ESC/POS (فاتورة)', bt.lang !== 'tspl') +
-    chip('bt-lang', 'tspl', 'TSPL (استيكر)', bt.lang === 'tspl') + '</div></div>';
+    chip('bt-lang', 'tspl', 'TSPL (استيكر)', bt.lang === 'tspl') + '</div>' +
+    '<p class="note" style="margin:6px 0 0">طابعة الفاتورة العادية (Xprinter ٥٨ مم وأمثالها) بتشتغل على <b>ESC/POS</b>. لو الورق طلع فيه كلام إنجليزي زي SIZE أو BITMAP أو PRINT، يبقى الاختيار غلط — دوس ESC/POS واطبع تاني.</p></div>';
   if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
   if(saved) out += '<div class="actions" style="margin-top:12px"><button class="ghost dangertxt" data-act="bt-forget">نسيان الطابعة المحفوظة</button></div>';
   out += '</div>';
@@ -2914,6 +2926,7 @@ function saleSheet(sale){
     '<div class="sh-tot"><span>دفع مع الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
     mixSheetRows(payMixOfSale(sale.id)) +
     '<div class="sh-tot"><span>الباقي الأجل على العميل</span><span>' + money(Math.max(0, left)) + '</span></div>' +
+    (c && limitOf(c) > 0 ? '<div class="sh-tot"><span>حد الأجل</span><span>' + money(limitOf(c)) + '</span></div>' : '') +
     '<div class="sh-foot" style="text-align:start;margin-top:0">ده رصيد الحساب كله (فواتير قديمة + الفاتورة دي)، مش الفاتورة دي لوحدها.</div>' +
     '<div class="sh-sep"></div>' +
     '<div class="sh-foot">شكراً لتعاملكم معنا · البيع لمن هم فوق 18 سنة</div>' +
@@ -3661,6 +3674,15 @@ function payDialog(sum, c){
     '<div class="pmtot"><span>المدفوع</span><b id="pd-paid">' + money(paid) + '</b></div>' +
     '<div class="pmtot' + (left > 0.004 ? ' due' : '') + '"><span>' + (left >= -0.004 ? 'الباقي (آجل)' : 'زيادة') + '</span>' +
     '<b id="pd-left">' + money(Math.abs(left)) + '</b></div></div>';
+  if(c){
+    var balNow = Math.max(0, balance(c.id));
+    var limNow = limitOf(c);
+    var afterBal = Math.round((balNow + Math.max(0, left))*100)/100;
+    out += '<p class="note" id="pd-custinfo" style="margin:0 0 10px">' +
+      'رصيد ' + esc(c.name) + ' قبل الفاتورة: <b>' + money(balNow) + '</b> · هيبقى بعدها: <b>' + money(afterBal) + '</b>' +
+      (limNow > 0 ? ' · حد الأجل ' + money(limNow) + (afterBal > limNow ? ' — <b style="color:#8d4a1e">فوق الحد بـ ' + money(afterBal - limNow) + '</b>' : '') : '') +
+      '</p>';
+  }
   out += '<div class="actions"><button class="primary" data-act="pay-save">حفظ</button>' +
     '<button class="secondary" data-act="pay-cancel">إلغاء</button></div>';
   return out + '</div>';
@@ -3679,7 +3701,7 @@ function viewSale(){
   if(ui.done){
     out += '<div class="banner ok" style="display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:6px">' +
       '<span><b>تم</b> · فاتورة #' + qty(ui.done.no) + ' · ' + money(ui.done.total) +
-      ((ui.done.total - (ui.done.paid || 0)) > 0.005 ? ' · الباقي ' + money(ui.done.total - (ui.done.paid || 0)) : '') + '</span>' +
+      ((ui.done.total - (ui.done.paid || 0)) > 0.005 ? ' · آجل ' + money(ui.done.total - (ui.done.paid || 0)) : '') + '</span>' +
       '<button class="ghost" data-act="open-invoice" data-id="' + ui.done.saleId + '">طباعة</button></div>';
   }
 
@@ -4354,7 +4376,9 @@ function btLoad(){
     if(num(o.width) === 384) bt.width = 384;
     if(o.name) bt.name = String(o.name);
     if(o.deviceId) bt.deviceId = String(o.deviceId);
-    if(o.lang === 'tspl') bt.lang = 'tspl';
+    /* طابعة الفاتورة (٥٨/٨٠ مم) بتفهم ESC/POS. لو الإعداد القديم كان TSPL بنرجّعه
+       لأن أوامر TSPL بتطلع على الورق كلام إنجليزي زي SIZE وBITMAP. */
+    if(o.lang === 'tspl' && window.localStorage.getItem('shop-btlang-v2') === 'tspl') bt.lang = 'tspl';
   }catch(e){}
 }
 function btSave(){
@@ -4640,7 +4664,8 @@ function receiptDoc(width){
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
   ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
   ctx.textBaseline = 'top';
-  var s = width / 576;
+  /* ورق ٥٨ مم = ٣٨٤ نقطة. قبل كده كان بيتصغّر لـ ٦٧٪ فالكلام يطلع صغير */
+  var s = width <= 384 ? 1 : width / 576;
   return {c:c, ctx:ctx, w:width, s:s, pad:Math.round(width * 0.035), y:Math.round(width * 0.035)};
 }
 function docFont(doc, px, weight){
@@ -4706,7 +4731,7 @@ function dayMonth(iso){
   return d.getDate() + '/' + (d.getMonth() + 1);
 }
 function docTableHead(doc, cells){
-  var ctx = doc.ctx, col = docCols(doc), px = 18, gap = Math.round(6 * doc.s);
+  var ctx = doc.ctx, col = docCols(doc), px = 24, gap = Math.round(6 * doc.s);
   var y = doc.y;
   cellText(doc, cells[0], col.nameX, y, 'right', col.nameW, px, '700', 'rtl');
   cellText(doc, cells[1], col.qtyX, y, 'right', col.qtyW - gap, px, '700', 'ltr');
@@ -4722,7 +4747,7 @@ function docTableHead(doc, cells){
   doc.y = yy + Math.round(7 * doc.s);
 }
 function docTableRow(doc, cells){
-  var ctx = doc.ctx, col = docCols(doc), px = 20, gap = Math.round(6 * doc.s);
+  var ctx = doc.ctx, col = docCols(doc), px = 25, gap = Math.round(6 * doc.s);
   ctx.font = docFont(doc, px, '400');
   var lineH = Math.round(px * doc.s * 1.4);
   var lines = wrapText(ctx, cells[0], col.nameW);
@@ -4734,7 +4759,7 @@ function docTableRow(doc, cells){
   doc.y = y + Math.max(1, lines.length) * lineH + Math.round(5 * doc.s);
 }
 function docTotal(doc, label, value, big){
-  var ctx = doc.ctx, px = big ? 24 : 20;
+  var ctx = doc.ctx, px = big ? 34 : 26;
   ctx.font = docFont(doc, px, big ? '700' : '400');
   var y = doc.y;
   ctx.direction = 'rtl'; ctx.textAlign = 'right';
@@ -4755,33 +4780,116 @@ function cropDoc(doc){
 function currentSale(){ return db.sales.filter(function(x){ return x.id === ui.invoiceId; })[0] || null; }
 function currentStatementCustomer(){ return db.customers.filter(function(x){ return x.id === ui.statementId; })[0] || null; }
 
+function docFontPx(size, weight){
+  return (weight || '400') + ' ' + size + 'px "Noto Kufi Arabic","Noto Naskh Arabic",Tahoma,"Droid Arabic Naskh",sans-serif';
+}
+function docGrid(doc, cols, rows, px){
+  var ctx = doc.ctx, inner = doc.w - 2 * doc.pad;
+  var widths = cols.map(function(c){ return Math.round(inner * c.frac); });
+  var y = doc.y;
+  ctx.save(); ctx.strokeStyle = '#000'; ctx.setLineDash([]);
+  var lw = Math.max(1, Math.round(2 * doc.s));
+  rows.forEach(function(row){
+    var base = Math.round((row.px || px) * doc.s);
+    var weight = row.bold ? '700' : '400';
+    var cellsInfo = row.cells.map(function(txt, ci){
+      var w = Math.max(20, widths[ci] - Math.round(base * 0.34));
+      var size = base, lines;
+      for(;;){
+        ctx.font = docFontPx(size, weight);
+        lines = wrapText(ctx, txt === undefined || txt === null ? '' : String(txt), w);
+        var widest = 0;
+        lines.forEach(function(l){ widest = Math.max(widest, ctx.measureText(l).width); });
+        if(widest <= w || size <= 12) break;
+        size -= 1;
+      }
+      return {lines:lines, size:size, lineH:Math.round(size * 1.3)};
+    });
+    var h = 0;
+    cellsInfo.forEach(function(ci2){ h = Math.max(h, ci2.lines.length * ci2.lineH); });
+    var vpad = Math.round(base * 0.34);
+    var rowH = h + 2 * vpad;
+    ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(doc.pad, y); ctx.lineTo(doc.w - doc.pad, y); ctx.stroke();
+    var vx = doc.w - doc.pad;
+    for(var i = 0; i < cols.length - 1; i++){
+      vx -= widths[i];
+      ctx.beginPath(); ctx.moveTo(vx, y); ctx.lineTo(vx, y + rowH); ctx.stroke();
+    }
+    var xr = doc.w - doc.pad;
+    row.cells.forEach(function(txt, ci){
+      var c = cols[ci], info = cellsInfo[ci];
+      var gap = Math.round(base * 0.28);
+      ctx.font = docFontPx(info.size, weight);
+      ctx.direction = c.dir || 'rtl';
+      var cx;
+      if(c.align === 'right'){ ctx.textAlign = 'right'; cx = xr - gap; }
+      else if(c.align === 'left'){ ctx.textAlign = 'left'; cx = xr - widths[ci] + gap; }
+      else { ctx.textAlign = 'center'; cx = xr - widths[ci] / 2; }
+      var ty = y + vpad + Math.round((h - info.lines.length * info.lineH) / 2);
+      info.lines.forEach(function(ln, li){ ctx.fillText(ln, cx, ty + li * info.lineH); });
+      xr -= widths[ci];
+    });
+    y += rowH;
+  });
+  ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.moveTo(doc.pad, y); ctx.lineTo(doc.w - doc.pad, y); ctx.stroke();
+  ctx.restore();
+  doc.y = y + Math.round(12 * doc.s);
+}
+/* الإيصال بشكل الفاتورة اللي كيره طلبها: جدول أصناف ومربعات حساب */
 function drawInvoiceReceipt(sale){
   var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
   var doc = receiptDoc(bt.width);
-  docCenter(doc, shopName(), 30, '700');
-  if(db.shop && db.shop.phone) docCenter(doc, db.shop.phone, 20, '400');
-  docCenter(doc, 'فاتورة بيع', 22, '600');
-  docSep(doc);
-  docMeta(doc, 'رقم الفاتورة', '#' + saleNo(sale), 22, 'ltr');
-  docMeta(doc, 'التاريخ', fullDate(sale.at) + ' · ' + timeLabel(sale.at), 22, 'rtl');
-  docMeta(doc, 'العميل', c ? c.name : 'عميل نقدي', 22, 'rtl');
-  if(c && c.phone) docMeta(doc, 'التليفون', c.phone, 22, 'ltr');
-  docSep(doc);
-  docTableHead(doc, ['الصنف', 'كمية', 'سعر', 'إجمالي']);
-  sale.lines.forEach(function(l){ docTableRow(doc, [l.name, qty(l.qty), cash(l.price), cash(l.price * l.qty)]); });
-  docSep(doc);
-  var left = c ? balance(c.id) : (sale.total - salePaid(sale));
-  docTotal(doc, 'الإجمالي (ج.م)', cash(sale.total), true);
-  docTotal(doc, 'دفع مع الفاتورة', cash(salePaid(sale)), false);
-  var rmix = payMixOfSale(sale.id);
-  PAY_METHODS.forEach(function(x){
-    if(Math.abs(num(rmix[x.id])) > 0.004) docTotal(doc, x.label, cash(rmix[x.id]), false);
+  var paidNow = salePaid(sale);
+  var invCredit = Math.max(0, num(sale.total) - paidNow);
+  var balNow = c ? balance(c.id) : 0;
+  var balBefore = c ? (balNow - invCredit) : 0;
+  var lim = c ? limitOf(c) : 0;
+  var head = 'فاتورة مبيعات' + (invCredit > 0.004 ? ' - اجل' : ' - نقدي');
+  docCenter(doc, shopName(), 26, '700');
+  docCenter(doc, head, 32, '700');
+  if(db.shop && db.shop.phone) docCenter(doc, db.shop.phone, 22, '400');
+  doc.y += Math.round(6 * doc.s);
+  var iso = String(sale.at || '').slice(0, 10);
+  var info = [{frac:0.5, align:'right', dir:'rtl'}, {frac:0.5, align:'left', dir:'ltr'}];
+  docGrid(doc, info, [
+    {cells:['الرقم', saleNo(sale)]},
+    {cells:['التاريخ', iso]},
+    {cells:['عميل', c ? c.name : 'عميل نقدي']}
+  ], 26);
+  var cols = [{frac:0.07, align:'center', dir:'ltr'}, {frac:0.27, align:'right', dir:'rtl'},
+              {frac:0.16, align:'center', dir:'ltr'}, {frac:0.16, align:'center', dir:'ltr'},
+              {frac:0.34, align:'center', dir:'ltr'}];
+  var rows = [{cells:['#', 'الصنف', 'كمية', 'سعر', 'اجمالي'], bold:true, px:18}];
+  sale.lines.forEach(function(l, i){
+    rows.push({cells:[String(i + 1), l.name, qty(l.qty), cash(l.price), cash(l.price * l.qty)]});
   });
-  docTotal(doc, 'الباقي الأجل على العميل', cash(Math.max(0, left)), false);
-  docSep(doc);
-  docCenter(doc, 'شكراً لتعاملكم معنا', 20, '600');
-  docCenter(doc, 'البيع لمن هم فوق 18 سنة', 18, '400');
-  if(slipFootLine()) docCenter(doc, slipFootLine(), 20, '400');
+  rows.push({cells:['', 'الاجمالي', '', '', cash(sale.total)], bold:true});
+  docGrid(doc, cols, rows, 25);
+  var tcols = [{frac:0.72, align:'right', dir:'rtl'}, {frac:0.28, align:'left', dir:'ltr'}];
+  var trows = [];
+  if(c){
+    trows.push({cells:['الحساب السابق (عليكم)', cash(balBefore)]});
+    trows.push({cells:['اجمالي الفاتورة', cash(sale.total)]});
+    trows.push({cells:['الاجمالي', cash(balBefore + num(sale.total))]});
+    trows.push({cells:['المدفوع', cash(paidNow)]});
+    trows.push({cells:['الحساب الحالي', cash(balNow)], bold:true});
+  } else {
+    trows.push({cells:['اجمالي الفاتورة', cash(sale.total)]});
+    trows.push({cells:['المدفوع', cash(paidNow)]});
+    trows.push({cells:['الباقي', cash(invCredit)], bold:true});
+  }
+  docGrid(doc, tcols, trows, 24);
+  if(c && lim > 0){
+    var limRows = [{cells:['حد الأجل', cash(lim)]}];
+    if(balNow > lim + 0.004) limRows.push({cells:['فوق الحد بـ', cash(balNow - lim)], bold:true});
+    docGrid(doc, tcols, limRows, 25);
+  }
+  doc.y += Math.round(4 * doc.s);
+  docCenter(doc, 'شكراً لتعاملكم معنا', 26, '600');
+  docCenter(doc, 'البيع لمن هم فوق 18 سنة', 22, '400');
+  if(slipFootLine()) docCenter(doc, slipFootLine(), 24, '400');
   return cropDoc(doc);
 }
 function drawStatementReceipt(c){
@@ -5014,7 +5122,11 @@ document.addEventListener('click', function(ev){
   else if(act === 'bt-print'){ btPrintDoc('doc'); }
   else if(act === 'bt-test'){ btPrintDoc('test'); }
   else if(act === 'bt-width'){ bt.width = el.getAttribute('data-val') === '384' ? 384 : 576; bt.raster = null; btSave(); render(); }
-  else if(act === 'bt-lang'){ bt.lang = el.getAttribute('data-val') === 'tspl' ? 'tspl' : 'escpos'; btSave(); render(); }
+  else if(act === 'bt-lang'){
+    bt.lang = el.getAttribute('data-val') === 'tspl' ? 'tspl' : 'escpos';
+    try{ window.localStorage.setItem('shop-btlang-v2', bt.lang); }catch(e){}
+    btSave(); render();
+  }
   else if(act === 'pe-open'){
     if(!amOwner()) return;
     var peSale = db.sales.filter(function(x){ return x.id === id; })[0];
@@ -5627,6 +5739,11 @@ document.addEventListener('click', function(ev){
       }
       var sum = Math.round(saleLines.reduce(function(a, l){ return a + l.price*l.qty; },0)*100)/100;
       var paidNow = (cashNow || ui.salePaid === null || ui.salePaid === undefined) ? sum : Math.round(Math.max(0, num(ui.salePaid))*100)/100;
+      /* لو الخانات اللي اتكتبت في نافذة الدفع (كاش/فودافون/إنستا) بتقول رقم مختلف عن «المدفوع»،
+         نصدّق الخانات — عشان الباقي مايتحولش لمدفوع كامل ويضيع الآجل */
+      if(!cashNow && ui.payMix && mixTotal(ui.payMix) > 0 && Math.abs(mixTotal(ui.payMix) - paidNow) > 0.01){
+        paidNow = mixTotal(ui.payMix);
+      }
       var before = cust ? balance(cust.id) : 0;
       var lim = cust ? limitOf(cust) : 0;
       var afterBal = Math.round((before + sum - paidNow)*100)/100;
