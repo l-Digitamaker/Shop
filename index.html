@@ -3656,6 +3656,14 @@ function refreshSaleTotals(){
   var paidNow = (ui.salePaid === null || ui.salePaid === undefined) ? sum : Math.max(0, num(ui.salePaid));
   var rb = document.getElementById('sale-remain'); if(rb) rb.innerHTML = remainText(paidNow, sum);
 }
+/* سطر رصيد العميل جوه نافذة الدفع: بيتحدث مع كل رقم بيتكتب في الخانات */
+function pdCustInfo(c, creditAmt){
+  var balNow = Math.max(0, balance(c.id));
+  var limNow = limitOf(c);
+  var afterBal = Math.round((balNow + Math.max(0, num(creditAmt)))*100)/100;
+  return 'رصيد ' + esc(c.name) + ' قبل الفاتورة: <b>' + money(balNow) + '</b> · هيبقى بعدها: <b>' + money(afterBal) + '</b>' +
+    (limNow > 0 ? ' · حد الأجل ' + money(limNow) + (afterBal > limNow ? ' — <b style="color:#8d4a1e">فوق الحد بـ ' + money(afterBal - limNow) + '</b>' : '') : '');
+}
 /* نافذة الدفع: إجمالي · المدفوع · كل طريقة · الباقي · حفظ/إلغاء */
 function payDialog(sum, c){
   var mx = curMix();
@@ -3675,13 +3683,7 @@ function payDialog(sum, c){
     '<div class="pmtot' + (left > 0.004 ? ' due' : '') + '"><span>' + (left >= -0.004 ? 'الباقي (آجل)' : 'زيادة') + '</span>' +
     '<b id="pd-left">' + money(Math.abs(left)) + '</b></div></div>';
   if(c){
-    var balNow = Math.max(0, balance(c.id));
-    var limNow = limitOf(c);
-    var afterBal = Math.round((balNow + Math.max(0, left))*100)/100;
-    out += '<p class="note" id="pd-custinfo" style="margin:0 0 10px">' +
-      'رصيد ' + esc(c.name) + ' قبل الفاتورة: <b>' + money(balNow) + '</b> · هيبقى بعدها: <b>' + money(afterBal) + '</b>' +
-      (limNow > 0 ? ' · حد الأجل ' + money(limNow) + (afterBal > limNow ? ' — <b style="color:#8d4a1e">فوق الحد بـ ' + money(afterBal - limNow) + '</b>' : '') : '') +
-      '</p>';
+    out += '<p class="note" id="pd-custinfo" style="margin:0 0 10px">' + pdCustInfo(c, Math.max(0, left)) + '</p>';
   }
   out += '<div class="actions"><button class="primary" data-act="pay-save">حفظ</button>' +
     '<button class="secondary" data-act="pay-cancel">إلغاء</button></div>';
@@ -4590,29 +4592,33 @@ async function btWriteBytes(data){
   var ch = bt.char;
   if(!ch) throw new Error('notconnected');
   var noResp = !!(ch.properties && ch.properties.writeWithoutResponse && ch.writeValueWithoutResponse);
-  var sizes = [180, 100, 20];
+  /* حزم أكبر = حزم أقل = طباعة أسرع. ٢٢٠ بايت آمنة تحت MTU ٢٤٧ اللي أندرويد بيتفاوض عليه،
+     ولو الطابعة رفضت بننزل لحجم أصغر تلقائي */
+  var sizes = [220, 180, 100, 20];
   var idx = 0, i = 0, sent = 0;
+  var t0 = Date.now();
   bt.chunks = 0;
   while(i < data.length){
     var size = sizes[idx];
     var end = Math.min(i + size, data.length);
-    var part = data.slice(i, end);
+    var part = data.subarray(i, end);
     try{
       if(noResp) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part);
     }catch(e){
-      if(idx < sizes.length - 1){ idx++; await sleep(150); continue; }
+      if(idx < sizes.length - 1){ idx++; await sleep(120); continue; }
       throw e;
     }
     i = end; sent += part.length; bt.chunks++;
-    if(i < data.length) await sleep(size > 20 ? 8 : 20);
+    if(i < data.length) await sleep(size > 100 ? 4 : 12);
   }
+  bt.ms = Date.now() - t0;
   return sent;
 }
 
 function escposFromRaster(r){
   var head = [0x1b, 0x40, 0x1b, 0x61, 0x00];
   var cmd = [0x1d, 0x76, 0x30, 0x00, r.wb & 0xff, (r.wb >> 8) & 0xff, r.h & 0xff, (r.h >> 8) & 0xff];
-  var tail = [0x0a, 0x0a, 0x1b, 0x64, 0x03, 0x1d, 0x56, 0x42, 0x00];
+  var tail = [0x0a, 0x1b, 0x64, 0x02, 0x1d, 0x56, 0x42, 0x00];
   var out = new Uint8Array(head.length + cmd.length + r.data.length + tail.length);
   var p = 0, i;
   for(i = 0; i < head.length; i++) out[p++] = head[i];
@@ -4769,7 +4775,7 @@ function docTotal(doc, label, value, big){
   doc.y = y + Math.round(px * doc.s * 1.6);
 }
 function cropDoc(doc){
-  var h = Math.max(40, Math.min(doc.c.height, doc.y + Math.round(doc.pad * 0.8)));
+  var h = Math.max(40, Math.min(doc.c.height, doc.y + Math.round(doc.pad * 0.45)));
   var out = document.createElement('canvas');
   out.width = doc.w; out.height = h;
   var ctx = out.getContext('2d');
@@ -4807,7 +4813,7 @@ function docGrid(doc, cols, rows, px){
     });
     var h = 0;
     cellsInfo.forEach(function(ci2){ h = Math.max(h, ci2.lines.length * ci2.lineH); });
-    var vpad = Math.round(base * 0.34);
+    var vpad = Math.round(base * 0.26);
     var rowH = h + 2 * vpad;
     ctx.lineWidth = lw;
     ctx.beginPath(); ctx.moveTo(doc.pad, y); ctx.lineTo(doc.w - doc.pad, y); ctx.stroke();
@@ -4835,7 +4841,7 @@ function docGrid(doc, cols, rows, px){
   ctx.lineWidth = lw;
   ctx.beginPath(); ctx.moveTo(doc.pad, y); ctx.lineTo(doc.w - doc.pad, y); ctx.stroke();
   ctx.restore();
-  doc.y = y + Math.round(12 * doc.s);
+  doc.y = y + Math.round(7 * doc.s);
 }
 /* الإيصال بشكل الفاتورة اللي كيره طلبها: جدول أصناف ومربعات حساب */
 function drawInvoiceReceipt(sale){
@@ -4845,12 +4851,11 @@ function drawInvoiceReceipt(sale){
   var invCredit = Math.max(0, num(sale.total) - paidNow);
   var balNow = c ? balance(c.id) : 0;
   var balBefore = c ? (balNow - invCredit) : 0;
-  var lim = c ? limitOf(c) : 0;
   var head = 'فاتورة مبيعات' + (invCredit > 0.004 ? ' - اجل' : ' - نقدي');
   docCenter(doc, shopName(), 26, '700');
   docCenter(doc, head, 32, '700');
   if(db.shop && db.shop.phone) docCenter(doc, db.shop.phone, 22, '400');
-  doc.y += Math.round(6 * doc.s);
+  doc.y += Math.round(3 * doc.s);
   var iso = String(sale.at || '').slice(0, 10);
   var info = [{frac:0.5, align:'right', dir:'rtl'}, {frac:0.5, align:'left', dir:'ltr'}];
   docGrid(doc, info, [
@@ -4866,7 +4871,13 @@ function drawInvoiceReceipt(sale){
     rows.push({cells:[String(i + 1), l.name, qty(l.qty), cash(l.price), cash(l.price * l.qty)]});
   });
   rows.push({cells:['', 'الاجمالي', '', '', cash(sale.total)], bold:true});
+  var totUnits = sale.lines.reduce(function(a, l){
+    var q = num(l.qty);
+    return a + (l.unit === 'carton' ? q * (num(l.per) > 0 ? num(l.per) : cartonOf({})) : q);
+  }, 0);
   docGrid(doc, cols, rows, 25);
+  docGrid(doc, [{frac:0.66, align:'right', dir:'rtl'}, {frac:0.34, align:'left', dir:'ltr'}],
+    [{cells:['إجمالي الكمية', qty(Math.round(totUnits * 100) / 100)]}], 24);
   var tcols = [{frac:0.72, align:'right', dir:'rtl'}, {frac:0.28, align:'left', dir:'ltr'}];
   var trows = [];
   if(c){
@@ -4881,11 +4892,6 @@ function drawInvoiceReceipt(sale){
     trows.push({cells:['الباقي', cash(invCredit)], bold:true});
   }
   docGrid(doc, tcols, trows, 24);
-  if(c && lim > 0){
-    var limRows = [{cells:['حد الأجل', cash(lim)]}];
-    if(balNow > lim + 0.004) limRows.push({cells:['فوق الحد بـ', cash(balNow - lim)], bold:true});
-    docGrid(doc, tcols, limRows, 25);
-  }
   doc.y += Math.round(4 * doc.s);
   docCenter(doc, 'شكراً لتعاملكم معنا', 26, '600');
   docCenter(doc, 'البيع لمن هم فوق 18 سنة', 22, '400');
@@ -5009,7 +5015,8 @@ async function btPrintDoc(kind, saleObj){
     bt.busy = true; bt.status = 'بنبعت للطابعة...'; render();
     var sent = await btWriteBytes(payload);
     bt.busy = false;
-    btSet('اتبعتت للطابعة: ' + qty(sent) + ' بايت في ' + qty(bt.chunks) + ' حزمة. لو الورق ما طلعش، جرّب «اطبع سطر تجربة».', true);
+    var secs = Math.round((bt.ms || 0) / 100) / 10;
+    btSet('اتبعتت للطابعة في ' + secs + ' ثانية (' + qty(sent) + ' بايت في ' + qty(bt.chunks) + ' حزمة). لو الورق ما طلعش، جرّب «اطبع سطر تجربة».', true);
     return true;
   }catch(e){
     bt.busy = false;
@@ -6017,6 +6024,11 @@ document.addEventListener('input', function(ev){
     if(leftEl) leftEl.textContent = money(Math.abs(Math.round((sumN - ui.salePaid)*100)/100));
     var remEl = document.getElementById('sale-remain');
     if(remEl) remEl.innerHTML = remainText(ui.salePaid, sumN);
+    var infoEl = document.getElementById('pd-custinfo');
+    if(infoEl){
+      var pdC = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0];
+      if(pdC) infoEl.innerHTML = pdCustInfo(pdC, Math.max(0, Math.round((sumN - ui.salePaid)*100)/100));
+    }
   }
 });
 /* نافذة العملاء العائمة: تتفتح مع الكتابة أو الضغط على المربع، وتتقفل بالاختيار أو بالضغط برة */
