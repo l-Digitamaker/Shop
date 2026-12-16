@@ -458,22 +458,194 @@ body{padding-top:var(--sbar)}
 nav{margin:0 0 14px;border-radius:0 0 20px 20px;top:var(--sbar);box-shadow:0 5px 10px -6px rgba(15,60,30,.22)}
 /* الـ40px اللي تحت الصفحة كانوا بيخلوا الفاتورة تطلع على ورقتين */
 @media print{html,body{padding:0 !important}}
+/* ===== هيدر نحيف: الاسم والفكرة في سطر، والتبويبات تحته ===== */
+.topbar{margin:0 -16px;border-radius:0;padding:6px 12px 5px;box-shadow:none}
+.tbrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.topbar h1{font-size:13.5px;font-weight:700;text-align:right;margin:0;letter-spacing:0}
+.topbar .fact{font-size:10.5px;text-align:left;margin:0;opacity:.85;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav{margin:0 -16px 10px;padding:0 6px 2px;border-radius:0 0 14px 14px;box-shadow:0 3px 8px -4px rgba(15,60,30,.22)}
+nav button{min-height:34px;padding:5px 1px;font-size:11px;gap:0}
+nav button .nb{font-size:9px}
+/* ===== شاشة البيع المسطحة ===== */
+.saletop{display:flex;gap:8px;align-items:flex-start;margin:8px 0 6px}
+.saletop .sf{flex:1 1 0;min-width:0;position:relative}
+.slabel{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;font-weight:700;color:var(--ink2);margin:0 2px 4px}
+.wschips{display:inline-flex;gap:4px;align-items:center}
+.wschips .chip{padding:2px 7px;font-size:10.5px;min-height:0;border-radius:8px}
+.addbtn{width:22px;height:22px;border-radius:8px;border:1px solid var(--gline);background:#fff;color:var(--g2d);font-weight:700;line-height:1;font-size:14px}
+.picked{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--gline);border-radius:12px;padding:0 8px;height:46px}
+.picked b{font-size:13.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picked i{font-style:normal;font-size:10.5px;color:var(--ink4);white-space:nowrap}
+.picked .xbtn{width:24px;height:24px;border:0;background:var(--raised);border-radius:8px;font-size:15px;color:var(--ink2);line-height:1;flex:0 0 auto}
+.payrow{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--gline);border-radius:14px;padding:8px 10px;margin:6px 0 2px}
+.payrow .psum{display:flex;flex-direction:column;line-height:1.15;flex:0 0 auto}
+.payrow .psum b{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.payrow .psum i{font-style:normal;font-size:10.5px;color:var(--ink4)}
+.payrow .pin{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0}
+.payrow .pin input{height:40px;padding:0 6px;text-align:center;font-weight:700}
+.payrow .pin span{font-size:11px;color:var(--ink4);white-space:nowrap}
+.payrow .pchips{display:inline-flex;gap:4px;flex:0 0 auto}
+.payrow .pchips .chip{padding:6px 9px;font-size:11px;min-height:0;border-radius:9px}
+.payrow .pnote{font-size:11.5px;font-weight:700;color:var(--teal);flex:1 1 auto}
+.sb-auto{font-size:11px;font-weight:700;color:var(--g2d);padding:0 6px;min-height:34px}
+.sb-auto[aria-pressed="true"]{color:var(--g2d)}
+.sb-auto[aria-pressed="false"]{color:var(--ink4)}
+/* شاشة البيع: سطور مضغوطة عشان الفاتورة تبان كلها في شاشة واحدة */
+.sline{padding:9px 11px;margin-bottom:8px}
+.sl-x{width:34px;height:34px;font-size:17px}
+.sl-bot{gap:8px;margin-top:8px;flex-wrap:nowrap}
+.sl-bot .chips{flex:0 0 auto;flex-wrap:nowrap;gap:6px}
+.sl-bot .chip{font-size:11.5px;padding:0 9px;min-height:32px}
+.step{gap:5px}
+.step button{width:36px;height:36px;font-size:17px}
+.qtyin{width:54px;height:36px;font-size:15px}
+.sl-p{flex:1 1 70px;min-width:70px;gap:4px}
+.sl-p span{font-size:11px}
+.sl-p input{height:36px;padding:0 6px;font-size:15px}
+.sl-sum{font-size:15px}
+.quick{padding:0 0 6px}
+.qbtn{min-height:38px;font-size:12.5px;padding:0 12px}
+body.hassalebar footer{display:none}
+.payrow{padding:6px 9px}
+.payrow .psum b{font-size:16px}
 
+</style>
+<style id="theme-b">
+/* ================= اتجاه ب — جرافيك ودافي ================= */
+:root{
+  --page:#f7f1e7; --white:#fffdf9; --raised:#efe6d8;
+  --ink:#1e1a14; --ink2:#5a5348; --ink3:#8d8578; --ink4:#bcb3a4;
+  --hair:#e7ddcc; --gline:#e7ddcc; --gwash:#fbf6ec;
+  --green:#0d3f24; --green-2:#155e34; --accent:#c2703a; --accent-wash:#f8e7d9;
+  --teal:#8a5a33; --g1:#0d3f24; --g2:#155e34; --g2d:#0a2f1b;
+  --red:#c0392b; --redwash:#fbe9e4;
+}
+html,body{background:var(--page);color:var(--ink);font-size:15px;line-height:1.5;
+  font-family:"Noto Kufi Arabic","Noto Sans Arabic","Segoe UI",system-ui,-apple-system,sans-serif}
+/* ===== هيدر أخضر متدوّر، والتبويبات بأيقونات صغيرة ===== */
+.topbar{background:var(--green);color:#fff;margin:0 -16px;margin-top:calc(-1 * var(--sbar));
+  padding:calc(7px + var(--sbar)) 16px 6px;border:0;border-radius:0;box-shadow:none}
+.topbar h1{color:#fff;font-size:13.5px;font-weight:700;letter-spacing:0}
+.topbar .fact{color:rgba(255,255,255,.68);font-size:10.5px;font-weight:600}
+nav{background:var(--green);margin:0 -16px 12px;padding:0 6px 4px;border:0;overflow:hidden;
+  border-radius:0 0 18px 18px;box-shadow:0 10px 20px -14px rgba(13,63,36,.7);top:0;
+  grid-template-columns:repeat(6,minmax(0,1fr))}
+nav.rep{grid-template-columns:repeat(5,minmax(0,1fr))}
+nav button{color:rgba(255,255,255,.62);font-size:9.5px;font-weight:700;min-height:38px;
+  padding:2px 0 3px;gap:1px;border-bottom:0;position:relative}
+nav button .ni{width:15px;height:15px;display:block;flex:none}
+nav button[aria-current="true"]{color:#fff;font-weight:700}
+nav button[aria-current="true"]::after{content:"";position:absolute;bottom:1px;left:50%;
+  transform:translateX(-50%);width:24px;height:3px;border-radius:3px;background:var(--accent)}
+nav button[aria-current="true"] .ni{color:#f0b98d}
+nav button .nb{color:#f6c98f;font-size:8.5px}
+/* ===== كروت دافية بتدويرة أكبر ===== */
+.panel,.row,.item,.prow,.picked,.sline,.stat,.sortbtn,.cpop,.ppop,.modal{
+  background:var(--white);border:1px solid var(--hair);border-radius:18px;
+  box-shadow:0 2px 0 rgba(120,90,50,.05)}
+.panel{padding:14px}
+.row,.item{margin:0 0 9px;padding:12px 14px}
+.prow{margin:0 0 9px;padding:11px 13px}
+.row:last-child,.item:last-child,.prow:last-child{border:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.row .name,.item .name,.prow .name{font-weight:700;font-size:13.5px}
+.row .detail,.prow .detail{color:var(--ink3);font-size:11.5px}
+.row .val,.prow .val{font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+h2{font-size:16px;font-weight:700;color:var(--green);margin:18px 0 8px}
+.note,.empty,.count{color:var(--ink3);font-size:12px}
+b,strong,.val,.stat b{font-variant-numeric:tabular-nums}
+.stats{gap:8px;margin:4px 0 12px}
+.stat{padding:10px 12px}
+.stat b{font-size:17px;font-weight:800;color:var(--green)}
+.stat span{font-size:11px;color:var(--ink3)}
+/* ===== الحقول والأزرار ===== */
+input[type=text],input[type=search],input[type=password],textarea{background:var(--white);
+  border:1px solid var(--hair);border-radius:14px;height:46px;font-size:14.5px}
+input:focus,textarea:focus{border-color:var(--green-2);box-shadow:0 0 0 3px rgba(21,94,52,.12);outline:none}
+label.field span{font-size:11px;font-weight:700;color:var(--ink3)}
+button.primary,a.btn{background:var(--green-2);border:1px solid var(--green-2);color:#fff;border-radius:14px;
+  font-weight:800;font-size:14px;box-shadow:0 4px 10px -6px rgba(13,63,36,.8)}
+button.primary:active{background:var(--g2d)}
+button.primary:disabled{background:#efe7da;border-color:#e7ddcc;color:var(--ink4);box-shadow:none}
+button.secondary,a.btn.secondary{background:var(--white);border:1px solid var(--hair);color:var(--green);
+  border-radius:14px;font-weight:700}
+button.ghost{color:var(--green);text-decoration:none;font-weight:700}
+button.mini{background:var(--white);border:1px solid var(--hair);color:var(--green);border-radius:12px;font-weight:700;font-size:12px}
+button.mini.danger{color:var(--red);border-color:#eccac2}
+.chip{border:1px solid var(--hair);background:var(--white);color:var(--ink2);border-radius:999px;font-weight:700}
+.chip[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.seg{border:1px solid var(--hair);border-radius:14px}
+.seg button[aria-pressed="true"]{background:var(--green);color:#fff}
+.qbtn{background:#e9f0e6;border:1px solid #d6e2d2;border-radius:14px;color:var(--green);
+  font-size:12px;font-weight:700;min-height:34px;padding:0 13px}
+.qbtn:active{background:#dce8d8}
+/* ===== شاشة البيع ===== */
+.saletop{gap:10px;margin:6px 0 4px}
+.slabel{font-size:10.5px;font-weight:700;color:var(--ink3);margin:0 2px 5px}
+.wschips .chip{padding:2px 8px;font-size:10px}
+.addbtn{width:22px;height:22px;border-radius:8px;border:1px solid var(--hair);background:var(--white);color:var(--green)}
+.picked{height:46px;border-radius:14px;padding:0 10px}
+.picked b{font-size:13px;font-weight:700}
+.picked i{font-size:10px;color:var(--ink3)}
+.picked .xbtn{background:var(--raised);border-radius:8px;color:var(--ink3)}
+.sline{padding:9px 11px;margin-bottom:9px}
+.sl-name{font-size:13px;font-weight:700}
+.sl-sum{font-size:14.5px;font-weight:800;color:var(--green);font-variant-numeric:tabular-nums}
+.sl-x{width:30px;height:30px;border-radius:9px;background:#f3ebdd;border:0;color:var(--ink3);font-size:16px}
+.sl-bot .chip{font-size:11px;min-height:30px;padding:0 9px;border-radius:999px}
+.step button{width:32px;height:32px;border-radius:11px;border:1px solid var(--hair);background:var(--white);
+  color:var(--green);font-weight:800;font-size:15px}
+.qtyin{width:46px;height:32px;border-radius:11px;border:1px solid var(--hair);font-size:14px;font-weight:800}
+.sl-p span{font-size:10px;color:var(--ink3)}
+.sl-p input{height:32px;border-radius:11px;font-size:14px;font-weight:700}
+/* ===== سطر الدفع: بلوك أخضر ممتلئ ===== */
+.payrow{background:var(--green);border:1px solid var(--green);border-radius:18px;padding:9px 11px;
+  gap:8px;margin:8px 0 2px;box-shadow:0 8px 18px -12px rgba(13,63,36,.9)}
+.payrow .pin input{height:40px;border-radius:12px;background:#fff;border:0;font-size:16px;color:var(--ink)}
+.payrow .pin span{font-size:10.5px;color:rgba(255,255,255,.78);font-weight:700}
+.payrow .pchips .chip{padding:6px 11px;font-size:11px;border-radius:999px;min-height:32px;
+  background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.34);color:#fff}
+.payrow .pchips .chip[aria-pressed="true"]{background:#fff;color:var(--green)}
+.payrow .pnote{color:#fff;font-size:11.5px;font-weight:700;opacity:.92}
+.banner.bad{background:var(--accent-wash);border:1px solid #e9c6a6;border-right:3px solid var(--accent);
+  color:#6a3512;border-radius:14px;font-size:11.5px;line-height:1.55;padding:9px 11px}
+.banner.ok{background:var(--white);border:1px solid var(--hair);color:var(--ink);border-radius:14px}
+.remainbig,.remainbig *{font-size:12px;font-weight:700;color:var(--accent)}
+#sale-remain{margin:6px 2px 0}
+.empty{font-size:12.5px;color:var(--ink3);margin:14px 2px;text-align:center}
+/* ===== الشريط الثابت: زرار أساسي قوي + أيقونات ===== */
+.salebar{background:var(--white);border-top:1px solid var(--hair);
+  box-shadow:0 -10px 24px -18px rgba(60,40,20,.7);
+  padding:10px 16px calc(10px + env(safe-area-inset-bottom));gap:8px}
+.salebar .sb-i{justify-content:center;gap:3px}
+.salebar .sb-i b{display:block;font-size:22px;font-weight:800;color:var(--green);letter-spacing:0;line-height:1.35}
+.salebar .sb-i i{display:block;font-size:9.5px;color:var(--ink3);letter-spacing:0;line-height:1.3;white-space:normal;overflow:visible;text-overflow:clip}
+.salebar button{min-height:48px;border-radius:14px;font-size:14px}
+.salebar .sb-auto,.salebar .sb-print{width:48px;min-width:48px;padding:0;background:var(--raised);
+  border:1px solid var(--hair);color:var(--green);display:inline-flex;align-items:center;justify-content:center}
+.salebar .sb-auto svg,.salebar .sb-print svg{width:20px;height:20px;display:block}
+.salebar .sb-auto[aria-pressed="false"]{color:var(--ink4)}
+.salebar #save-sale-btn{flex:1 1 auto;min-width:0;padding:0 10px;font-weight:800;font-size:14px}
+.salebar:has(#save-sale-btn:disabled) .sb-i i{display:none}
+body.hassalebar{padding-bottom:120px}
+body.hassalebar .undobar{bottom:120px}
+footer{color:var(--ink3);border-top:1px solid var(--hair);font-size:11.5px}
+.undobar{background:var(--green);border-radius:14px;box-shadow:0 10px 24px -12px rgba(13,63,36,.7)}
+.actions>button[data-act="new-product"]{width:100%}
+.banner{border-radius:14px;font-size:11.5px;line-height:1.6}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="topbar">
-  <h1>إدارة المحل</h1>
-  <p class="fact" id="fact"></p>
+  <div class="tbrow"><h1>إدارة المحل</h1><p class="fact" id="fact"></p></div>
   </header>
   <nav id="nav" aria-label="أقسام البرنامج">
-    <button data-screen="sale">البيع</button>
-    <button data-screen="customers">العملاء</button>
-    <button data-screen="debts" class="debt-tab"><span class="nt">المديونيات</span><span class="nb" id="navdebts"></span></button>
-    <button data-screen="mine" id="navmine" style="display:none">معايا</button>
-    <button data-screen="store">المخزون</button>
-    <button data-screen="manage">إدارة</button>
+    <button data-screen="sale"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h12l-1.2 11.5H7.2L6 8z"/><path d="M9.2 8V6.6a2.8 2.8 0 0 1 5.6 0V8"/></svg><span class="nt">البيع</span></button>
+    <button data-screen="customers"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 19.5c0-3.6 2.9-6.2 6.5-6.2s6.5 2.6 6.5 6.2"/></svg><span class="nt">العملاء</span></button>
+    <button data-screen="debts" class="debt-tab"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6.5" width="18" height="12" rx="3"/><path d="M3 10.5h18"/><circle cx="17" cy="14.5" r="1.1" fill="currentColor" stroke="none"/></svg><span class="nt">المديونيات</span><span class="nb" id="navdebts"></span></button>
+    <button data-screen="mine" id="navmine" style="display:none"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5v-7z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg><span class="nt">معايا</span></button>
+    <button data-screen="store"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span class="nt">المخزون</span></button>
+    <button data-screen="manage"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9"/><circle cx="15.5" cy="7.5" r="2.2"/><circle cx="8.5" cy="16.5" r="2.2"/></svg><span class="nt">إدارة</span></button>
   </nav>
   <div id="banner"></div>
   <div id="app"></div>
@@ -2688,33 +2860,27 @@ function viewSale(){
       '<button class="ghost" data-act="open-invoice" data-id="' + ui.done.saleId + '">طباعة</button></div>';
   }
 
-  var cash = !!ui.cashMode && !c;
-  var expanded = !cash && (!c || ui.custOpenId === c.id);
-  out += '<div class="stephd"><span class="sn' + (c || cash ? ' done' : '') + '">١</span><b>العميل</b></div>';
-  if(cash){
-    out += '<div class="pick"><b>عميل نقدي</b><span class="bal">دفع كامل</span>' +
-      '<button class="ghost" data-act="clear-cash">تغيير</button></div>';
-  } else if(c && !expanded){
-    out += '<button class="pick pickbtn" data-act="toggle-cust" aria-label="تغيير العميل">' +
-      '<b>' + esc(c.name) + (ws ? ' <span class="tagws">جملة</span>' : '') + '</b><span class="chev">تغيير</span>' +
-      '<span class="bal">عليه ' + money(Math.max(0,balance(c.id))) + '</span>' +
-      (limitOf(c) > 0 ? '<span class="lim">حد الأجل ' + money(limitOf(c)) + '</span>' : '') + '</button>';
-  } else {
-    out += '<div class="tools" style="margin:8px 0 2px"><div class="chips">' +
-      chip('sale-mode','retail','بيع عادي', !ws) + chip('sale-mode','ws','بيع جملة', ws) + '</div></div>';
-    out += '<div class="cwrap"><label class="field"><span>دوّر على العميل</span>' +
-      '<input type="search" data-act="cust-query" value="' + esc(ui.custQuery || '') + '" placeholder="دوّر بالاسم أو التليفون" autocomplete="off"></label>' +
-      '<div class="cpop" id="cpop" hidden></div></div>';
-    out += '<div class="actions" style="margin:-4px 0 8px"><button class="ghost" data-act="new-customer-sale">+ عميل جديد</button>' +
-      '<button class="secondary" data-act="cash-cust">عميل نقدي</button></div>';
-    if(c){
-      out += '<div class="pick"><b>' + esc(c.name) + '</b>' +
-        '<button class="ghost" data-act="clear-customer">مسح</button>' +
-        '<button class="ghost" data-act="toggle-cust">طي</button>' +
-        '<span class="bal">عليه ' + money(Math.max(0,balance(c.id))) + '</span>' +
-        (limitOf(c) > 0 ? '<span class="lim">حد الأجل ' + money(limitOf(c)) + '</span>' : '') + '</div>';
-    }
-  }
+  /* سطر واحد فوق: العميل + الصنف */
+  out += '<div class="saletop">' +
+    '<div class="cwrap sf">' +
+      '<div class="slabel"><span>العميل</span><span class="wschips">' +
+        chip('sale-mode','retail','عادي', !ws) + chip('sale-mode','ws','جملة', ws) +
+        '<button class="addbtn" data-act="new-customer-sale" aria-label="عميل جديد">+</button></span></div>' +
+      (c
+        ? '<div class="picked"><b>' + esc(c.name) + '</b>' +
+          (limitOf(c) > 0 ? '<i>حد ' + money(limitOf(c)) + '</i>' : '') +
+          '<button class="xbtn" data-act="clear-customer" aria-label="مسح العميل">×</button></div>'
+        : '<input type="search" data-act="cust-query" value="' + esc(ui.custQuery || '') + '" placeholder="عميل نقدي" autocomplete="off">') +
+      '<div class="cpop" id="cpop" hidden></div>' +
+    '</div>' +
+    '<div class="cwrap sf">' +
+      '<div class="slabel"><span>الصنف</span></div>' +
+      '<input type="search" data-act="item-query" value="' + esc(ui.saleQuery) + '" placeholder="دوّر واختار" autocomplete="off">' +
+      '<div class="cpop" id="ipop" hidden></div>' +
+    '</div>' +
+  '</div>';
+
+  /* تحذير حد الأجل */
   if(c && lines.length){
     var balNow = Math.max(0, balance(c.id));
     var limNow = limitOf(c);
@@ -2727,12 +2893,7 @@ function viewSale(){
     }
   }
 
-  out += '<div class="stephd"><span class="sn' + (lines.length ? ' done' : '') + '">٢</span><b>الأصناف' + (lines.length ? ' (' + qty(lines.length) + ')' : '') + '</b></div>';
-  out += '<div class="cwrap"><label class="field">' +
-    '<input type="search" data-act="item-query" value="' + esc(ui.saleQuery) + '" placeholder="دوّر على صنف واختاره" autocomplete="off"></label>' +
-    '<div class="cpop" id="ipop" hidden></div></div>';
-
-  /* أصناف سريعة: سطر واحد تحت البحث — لو مفيش أصناف متاحة الصف مش بيظهر خالص */
+  /* أصناف سريعة */
   var qp = quickProducts(6);
   if(qp.length){
     out += '<div class="quick">' + qp.map(function(p){
@@ -2741,7 +2902,7 @@ function viewSale(){
   }
 
   if(!lines.length){
-    out += '<p class="empty">لسه مفيش أصناف. دوّر على صنف فوق واختاره، وهيتضاف هنا.</p>';
+    out += '<p class="empty">لسه مفيش أصناف. اختار من فوق أو من الأصناف السريعة.</p>';
   } else {
     out += '<div>';
     lines.forEach(function(p){
@@ -2769,32 +2930,24 @@ function viewSale(){
     out += '</div>';
   }
 
-  /* الدفع مش بيظهر غير لما يبقى فيه صنف على الفاتورة */
-  if(lines.length && cash){
-    out += '<div class="stephd"><span class="sn done">٣</span><b>الدفع</b></div>' +
-      '<div class="panel" style="margin:0 0 16px"><div class="paytotal"><span>إجمالي الفاتورة</span><b id="pay-total">' + money(sum) + '</b></div>' +
-      '<p class="note" style="margin:8px 0 0">عميل نقدي: الفاتورة بتتسجل مدفوعة بالكامل (' + money(sum) + ') ومش بتتحسب على حساب حد.</p></div>';
-  }
-  else if(lines.length){
-    out += '<div class="stephd"><span class="sn">٣</span><b>الدفع</b></div>';
+  /* الإجمالي والدفع في سطر واحد */
+  if(lines.length){
     var paidNow = (ui.salePaid === null || ui.salePaid === undefined) ? Math.round(sum*100)/100 : Math.round(num(ui.salePaid)*100)/100;
-    out += '<div class="panel" style="margin:0 0 16px"><div class="paytotal"><span>إجمالي الفاتورة</span><b id="pay-total">' + money(sum) + '</b></div>' +
-      '<div class="tools" style="margin:0 0 12px"><div class="chips">' +
-      chip('sale-paid-full','','دفع الكل (' + money(sum) + ')', false) +
-      chip('sale-paid-zero','','آجل (كلها على الحساب)', false) + '</div></div>' +
-      '<label class="field"><span>أو اكتب المبلغ اللي دفعه (ج.م)</span>' +
-      '<input type="text" class="num" inputmode="decimal" id="sale-paid-in" data-act="sale-paid" value="' + fmtQ(paidNow) + '"></label>' +
-      '<p class="note remainbig" id="sale-remain">' + remainText(paidNow, sum) + '</p></div>';
+    out += '<div class="payrow">' +
+            (c
+        ? '<label class="pin"><input type="text" class="num" id="sale-paid-in" data-act="sale-paid" value="' + fmtQ(paidNow) + '" aria-label="المدفوع"><span>دفع</span></label>' +
+          '<span class="pchips">' + chip('sale-paid-full','','الكل', false) + chip('sale-paid-zero','','آجل', false) + '</span>'
+        : '<span class="pnote">عميل نقدي · دفع كامل</span>') +
+      '</div>';
+    if(c) out += '<p class="note remainbig" id="sale-remain">' + remainText(paidNow, sum) + '</p>';
   }
-
-  out += '<div class="actions" style="margin:0 0 4px">' +
-    '<button class="secondary" data-act="toggle-autoprint">طباعة تلقائية بعد البيع: ' + (ui.autoPrint ? 'شغالة' : 'مقفولة') + '</button></div>';
 
   out += '<div class="salebar noprint">' +
     '<span class="sb-i"><b id="salebar-total">' + money(sum) + '</b>' +
-    '<i id="salebar-sub">' + qty(lines.length) + ' صنف · ' + qty(units) + ' خرطوشة' + (c ? '' : (cash ? ' · عميل نقدي' : ' · اختار العميل')) + '</i></span>' +
-    '<button class="secondary sb-print" data-act="sale-print-now">طباعة</button>' +
-    '<button class="primary" id="save-sale-btn" data-act="save-sale"' + ((!lines.length || (!c && !cash)) ? ' disabled' : '') + '>تسجيل البيع</button></div>';
+    '<i id="salebar-sub">' + qty(lines.length) + ' صنف · ' + qty(units) + ' خرطوشة' + (c ? '' : ' · عميل نقدي') + '</i></span>' +
+    '<button class="ghost sb-auto" data-act="toggle-autoprint" aria-label="طباعة تلقائية" title="طباعة تلقائية" aria-pressed="' + (ui.autoPrint ? 'true' : 'false') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 13.5-5.7"/><path d="M17.5 3v3.2h-3.2"/><path d="M20 13a8 8 0 0 1-13.5 5.7"/><path d="M6.5 21v-3.2h3.2"/></svg></button>' +
+    '<button class="secondary sb-print" data-act="sale-print-now" aria-label="طباعة" title="طباعة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V4.5h10V9"/><rect x="4" y="9" width="16" height="7" rx="2.4"/><path d="M7 14h10v5.5H7z"/></svg></button>' +
+    '<button class="primary" id="save-sale-btn" data-act="save-sale"' + (!lines.length ? ' disabled' : '') + '>تسجيل البيع</button></div>';
 
   if(ui.creatingCustomer){
     out += '<div class="modal-wrap"><div class="modal">' + customerForm() + '</div></div>';
@@ -4316,7 +4469,7 @@ document.addEventListener('click', function(ev){
       commitCartQty(db.products.filter(function(x){ return x.id === aeQ.getAttribute('data-id'); })[0], aeQ.value);
     }
     var cust = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0];
-    var cashNow = !cust && !!ui.cashMode;
+    var cashNow = !cust;
     var chosen = db.products.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
     if(!cust && !cashNow){ alertBox('اختار العميل الأول من فوق، أو دوس «عميل نقدي».'); return; }
     if(!chosen.length){ alertBox('مفيش أصناف في الفاتورة. دوس + قصاد الصنف أو اكتب الكمية في الخانة.'); return; }
