@@ -1956,6 +1956,14 @@ function viewPrinter(){
     chip('bt-lang', 'escpos', 'ESC/POS (فاتورة)', bt.lang !== 'tspl') +
     chip('bt-lang', 'tspl', 'TSPL (استيكر)', bt.lang === 'tspl') + '</div>' +
     '<p class="note" style="margin:6px 0 0">طابعة الفاتورة العادية (Xprinter ٥٨ مم وأمثالها) بتشتغل على <b>ESC/POS</b>. لو الورق طلع فيه كلام إنجليزي زي SIZE أو BITMAP أو PRINT، يبقى الاختيار غلط — دوس ESC/POS واطبع تاني.</p></div>';
+  out += '<div class="panel" style="margin-top:10px"><div class="head"><b>طباعة سريعة (نص) — تجريبي</b></div>' +
+    '<p class="note" style="margin:0 0 8px">بدل صورة الفاتورة، بنبعت الكلام نص للطابعة: أسرع بكتير وأخف على البلوتوث. بس العربي محتاج الطابعة نفسها تشكّل الحروف — لو طلعت حروف مقطعة أو مقلوبة، ارجع للصورة بضغطة واحدة.</p>' +
+    '<div class="tools" style="margin:0 0 8px"><div class="chips">' +
+      chip('bt-text', '1', 'نص (أسرع)', btTextOn()) +
+      chip('bt-text', '0', 'صورة (المضمونة)', !btTextOn()) +
+    '</div></div>' +
+    '<div class="actions"><button class="secondary" data-act="bt-text-test">اطبع سطر تجربة نصي</button></div>' +
+    '<p class="note">سطر التجربة بيطبع نفس الجملة بثلاث كودات بيج (22 / 23 / 25). لو واحدة منهم طلعت عربي مظبوط، صوّرها وابعتلي الصورة وأنا أثبّت الكود الصح.</p></div>';
   if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
   if(saved) out += '<div class="actions" style="margin-top:12px"><button class="ghost dangertxt" data-act="bt-forget">نسيان الطابعة المحفوظة</button></div>';
   out += '</div>';
@@ -3655,6 +3663,17 @@ function refreshSaleTotals(){
   var bt = document.getElementById('save-sale-btn'); if(bt) bt.disabled = (!n || !c);
   var paidNow = (ui.salePaid === null || ui.salePaid === undefined) ? sum : Math.max(0, num(ui.salePaid));
   var rb = document.getElementById('sale-remain'); if(rb) rb.innerHTML = remainText(paidNow, sum);
+  var cb = document.getElementById('sale-custbal'); if(cb) cb.innerHTML = saleCustBalText(c, sum, paidNow);
+}
+/* رصيد العميل السابق على شاشة البيع نفسها: يبان أول ما يختار العميل وبيتحدث مع الفاتورة */
+function saleCustBalText(c, sum, paidNow){
+  if(!c) return '';
+  var prev = Math.max(0, balance(c.id));
+  var after = Math.round((prev + num(sum) - num(paidNow)) * 100) / 100;
+  var tail = 'الرصيد السابق على ' + esc(c.name) + ': <b>' + money(prev) + '</b>';
+  /* «هيبقى بعدها» بنقولها بس لما يكون في جزء آجل فعلاً — لو الفاتورة مدفوعة كاملة الرقم مش هيتغير */
+  if(num(paidNow) < num(sum) - 0.004) tail += ' · هيبقى بعدها: <b>' + money(after) + '</b>';
+  return tail + (limitOf(c) > 0 ? ' · حد الأجل ' + money(limitOf(c)) : '');
 }
 /* سطر رصيد العميل جوه نافذة الدفع: بيتحدث مع كل رقم بيتكتب في الخانات */
 function pdCustInfo(c, creditAmt){
@@ -3755,6 +3774,12 @@ function viewSale(){
       '<div class="cpop" id="ipop" hidden></div>' +
     '</div>' +
   '</div>';
+
+  /* رصيد العميل السابق: ظاهر على طول تحت اسم العميل */
+  if(c){
+    var paidRow = (ui.salePaid === null || ui.salePaid === undefined) ? sum : Math.max(0, num(ui.salePaid));
+    out += '<p class="note custbal" id="sale-custbal" style="margin:8px 0 0">' + saleCustBalText(c, sum, paidRow) + '</p>';
+  }
 
   /* تحذير حد الأجل */
   if(c && lines.length){
@@ -4628,6 +4653,102 @@ function escposFromRaster(r){
   return out;
 }
 
+/* ===== طباعة نصية سريعة (تجريبي): ESC/POS نص بدل صورة =====
+   الصورة هي المضمونة للعربي؛ الوضع ده بيبعت نص بكود بيج عربي وبيتحاج إن الطابعة نفسها
+   تشكّل الحروف. لو طلعت مقطعة، ارجع للصورة بضغطة من شاشة الطابعة. */
+var CP1256 = {"ا":199,"ب":200,"ت":202,"ث":203,"ج":204,"ح":205,"خ":206,"د":207,"ذ":208,"ر":209,"ز":210,"س":211,"ش":212,"ص":213,"ض":214,"ط":216,"ظ":217,"ع":218,"غ":219,"ف":221,"ق":222,"ك":223,"ل":225,"م":227,"ن":228,"ه":229,"و":230,"ي":237,"ى":236,"ة":201,"ء":193,"أ":195,"إ":197,"آ":194,"ؤ":196,"ئ":198,"،":161,"؟":191,"0":48,"1":49,"2":50,"3":51,"4":52,"5":53,"6":54,"7":55,"8":56,"9":57,"A":65,"B":66,"C":67,"D":68,"E":69,"F":70,"G":71,"H":72,"I":73,"J":74,"K":75,"L":76,"M":77,"N":78,"O":79,"P":80,"Q":81,"R":82,"S":83,"T":84,"U":85,"V":86,"W":87,"X":88,"Y":89,"Z":90,"a":97,"b":98,"c":99,"d":100,"e":101,"f":102,"g":103,"h":104,"i":105,"j":106,"k":107,"l":108,"m":109,"n":110,"o":111,"p":112,"q":113,"r":114,"s":115,"t":116,"u":117,"v":118,"w":119,"x":120,"y":121,"z":122," ":32,".":46,":":58,"-":45,"/":47,"(":40,")":41,"%":37,"#":35,"*":42,"+":43,"=":61,"_":95,"|":124};
+function cp1256Bytes(str){
+  var out = [], i, ch, b;
+  for(i = 0; i < str.length; i++){
+    ch = str.charAt(i); b = CP1256[ch];
+    if(b !== undefined) out.push(b);
+    else if(ch.charCodeAt(0) < 128) out.push(ch.charCodeAt(0));
+    else out.push(0x3f);
+  }
+  return out;
+}
+function btTextOn(){ try{ return window.localStorage.getItem('shop-bttext-v1') === '1'; }catch(e){ return false; } }
+function btTextCodePage(){ try{ return parseInt(window.localStorage.getItem('shop-bttext-cp'), 10) || 23; }catch(e){ return 23; } }
+function escposTextFromLines(lines, codePage){
+  var bytes = [0x1b, 0x40, 0x1b, 0x74, (codePage || 23) & 0xff];
+  lines.forEach(function(ln){
+    bytes.push(0x1b, 0x61, ln.a === 'c' ? 1 : (ln.a === 'r' ? 2 : 0));
+    bytes.push(0x1b, 0x45, ln.bold ? 0x01 : 0x00);
+    bytes.push(0x1d, 0x21, ln.big ? 0x11 : 0x00);
+    bytes = bytes.concat(cp1256Bytes(ln.t));
+    bytes.push(0x0a);
+  });
+  bytes.push(0x1b, 0x45, 0x00, 0x1d, 0x21, 0x00);
+  bytes.push(0x0a, 0x1b, 0x64, 0x02, 0x1d, 0x56, 0x42, 0x00);
+  return new Uint8Array(bytes);
+}
+function receiptTextLines(sale){
+  var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
+  var paidNow = salePaid(sale);
+  var invCredit = Math.max(0, num(sale.total) - paidNow);
+  var balNow = c ? balance(c.id) : 0;
+  var balBefore = c ? (balNow - invCredit) : 0;
+  var L = [];
+  L.push({t:shopName(), a:'c', big:true, bold:true});
+  L.push({t:'فاتورة مبيعات' + (invCredit > 0.004 ? ' - اجل' : ' - نقدي'), a:'c', bold:true});
+  if(db.shop && db.shop.phone) L.push({t:db.shop.phone, a:'c'});
+  L.push({t:'--------------------------------', a:'c'});
+  L.push({t:'الرقم: ' + saleNo(sale), a:'r'});
+  L.push({t:'التاريخ: ' + String(sale.at || '').slice(0, 10), a:'r'});
+  L.push({t:'العميل: ' + (c ? c.name : 'عميل نقدي'), a:'r'});
+  L.push({t:'--------------------------------', a:'c'});
+  sale.lines.forEach(function(l, i){
+    L.push({t:(i + 1) + '. ' + l.name, a:'r', bold:true});
+    L.push({t:'   ' + qty(l.qty) + ' x ' + cash(l.price) + ' = ' + cash(l.price * l.qty), a:'r'});
+  });
+  var totUnits = sale.lines.reduce(function(a, l){
+    var q = num(l.qty);
+    return a + (l.unit === 'carton' ? q * (num(l.per) > 0 ? num(l.per) : 10) : q);
+  }, 0);
+  L.push({t:'--------------------------------', a:'c'});
+  L.push({t:'إجمالي الكمية: ' + qty(Math.round(totUnits * 100) / 100), a:'r'});
+  if(c){
+    L.push({t:'الحساب السابق (عليكم): ' + cash(balBefore), a:'r'});
+    L.push({t:'اجمالي الفاتورة: ' + cash(sale.total), a:'r'});
+    L.push({t:'الاجمالي: ' + cash(balBefore + num(sale.total)), a:'r'});
+    L.push({t:'المدفوع: ' + cash(paidNow), a:'r'});
+    L.push({t:'الحساب الحالي: ' + cash(balNow), a:'r', big:true, bold:true});
+  } else {
+    L.push({t:'اجمالي الفاتورة: ' + cash(sale.total), a:'r'});
+    L.push({t:'المدفوع: ' + cash(paidNow), a:'r'});
+  }
+  L.push({t:'--------------------------------', a:'c'});
+  L.push({t:'شكراً لتعاملكم معنا', a:'c', bold:true});
+  return L;
+}
+function btTextTestLines(){
+  var sample = 'فاتورة مبيعات - اجل';
+  var out = [{t:'TEXT TEST 22:', a:'l', bold:true}, {t:sample + ' (22)', a:'r'}];
+  out.push({t:'TEXT TEST 23:', a:'l', bold:true});
+  out.push({t:sample + ' (23)', a:'r'});
+  out.push({t:'TEXT TEST 25:', a:'l', bold:true});
+  out.push({t:sample + ' (25)', a:'r'});
+  return out;
+}
+async function btPrintText(lines, label){
+  if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب.', false); return false; }
+  bt.busy = true; bt.status = 'بنجهّز الطباعة النصية...'; bt.ok = false; render();
+  try{
+    var payload = escposTextFromLines(lines, btTextCodePage());
+    if(!btConnected()){
+      var okc = await btConnect();
+      if(!okc){ bt.busy = false; render(); return false; }
+    }
+    bt.busy = true; bt.status = 'بنبعت للطابعة (نص)...'; render();
+    var sent = await btWriteBytes(payload);
+    bt.busy = false;
+    var secs = Math.round((bt.ms || 0) / 100) / 10;
+    btSet((label || 'الطباعة النصية') + ' اتبعتت في ' + secs + ' ثانية (' + qty(sent) + ' بايت في ' + qty(bt.chunks) + ' حزمة). لو العربي طلع مقطّع، رجّع «الصورة».', true);
+    return true;
+  }catch(e){
+    bt.busy = false; btSet('الطباعة وقفت: ' + btErr(e), false); return false;
+  }
+}
 /* TSPL: أمر BITMAP + PRINT — بيستخدمه Xprinter/Label وأمثالها من طابعات الاستيكر */
 function tsplFromRaster(r){
   var mmW = bt.width === 384 ? 58 : 80;
@@ -4989,6 +5110,14 @@ function btPanel(){
   out += '<p class="note">لو طلعت ورقة فاضية أو رموز غريبة، بدّل النوع ده وجرّب «اطبع سطر تجربة».</p>';
   out += '<p class="note">ورق مكن الفيزا كارد 57 مم عرض، وده نفس مقاس رول 58 مم: هنعمل الفاتورة على ' +
     (bt.width === 384 ? '48 مم عرض طباعة (384 نقطة)' : '72 مم عرض طباعة (576 نقطة)') + '، فالورق مش هيتقص.</p>';
+  out += '<div class="panel" style="margin-top:10px"><div class="head"><b>طباعة سريعة (نص) — تجريبي</b></div>' +
+    '<p class="note" style="margin:0 0 8px">بدل ما نبعت صورة الفاتورة، بنبعت الكلام نص للطابعة — أسرع بكتير وأخف على البلوتوث. بس العربي محتاج الطابعة نفسها تشكّل الحروف؛ لو طلعت حروف مقطعة أو مقلوبة، ارجع للصورة بضغطة.</p>' +
+    '<div class="tools" style="margin:0 0 8px"><div class="chips">' +
+      chip('bt-text', '1', 'نص (أسرع)', btTextOn()) +
+      chip('bt-text', '0', 'صورة (المضمونة)', !btTextOn()) +
+    '</div></div>' +
+    '<div class="actions"><button class="secondary" data-act="bt-text-test"' + (bt.busy ? ' disabled' : '') + '>اطبع سطر تجربة نصي</button></div>' +
+    '<p class="note">سطر التجربة بيطبع نفس الجملة بثلاث كودات بيج مختلفة (22 / 23 / 25). لو واحدة منهم طلعت عربي مظبوط، صوّرها وابعتلي الصورة وأنا أثبّت الكود الصح.</p></div>';
   if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
   out += '<div id="bt-prev"></div>';
   out += '<p class="note">الطباعة بتبعت صورة الفاتورة للطابعة، فالأسعار والأسماء العربية بتطلع زي اللي على الشاشة.</p>';
@@ -4997,6 +5126,10 @@ function btPanel(){
 
 async function btPrintDoc(kind, saleObj){
   if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب.', false); return false; }
+  if(kind === 'doc' && btTextOn()){
+    var tSale = saleObj || currentSale();
+    if(tSale) return btPrintText(receiptTextLines(tSale), 'الفاتورة النصية');
+  }
   var canvas = null;
   if(kind === 'test') canvas = drawTestReceipt();
   else if(kind === 'alloc'){ canvas = drawAllocReceipt(saleObj, repDayAlloc(saleObj, todayKey())); }
@@ -5129,6 +5262,12 @@ document.addEventListener('click', function(ev){
   else if(act === 'bt-print'){ btPrintDoc('doc'); }
   else if(act === 'bt-test'){ btPrintDoc('test'); }
   else if(act === 'bt-width'){ bt.width = el.getAttribute('data-val') === '384' ? 384 : 576; bt.raster = null; btSave(); render(); }
+  else if(act === 'bt-text'){
+    var onT = el.getAttribute('data-val') === '1';
+    try{ window.localStorage.setItem('shop-bttext-v1', onT ? '1' : '0'); }catch(e){}
+    render();
+  }
+  else if(act === 'bt-text-test'){ btPrintText(btTextTestLines(), 'سطر التجربة النصي'); }
   else if(act === 'bt-lang'){
     bt.lang = el.getAttribute('data-val') === 'tspl' ? 'tspl' : 'escpos';
     try{ window.localStorage.setItem('shop-btlang-v2', bt.lang); }catch(e){}
