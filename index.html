@@ -40,7 +40,7 @@ nav button[aria-current="true"]{color:var(--ink);font-weight:600;border-bottom-c
 nav button .nt{white-space:nowrap}
 nav button .nb{font-size:9.5px;line-height:1.05;font-weight:600;color:var(--red);font-variant-numeric:tabular-nums;white-space:nowrap}
 nav button .nb:empty{display:none}
-nav.rep{grid-template-columns:repeat(4,minmax(0,1fr))}
+nav.rep{grid-template-columns:repeat(5,minmax(0,1fr))}
 nav.rep button{font-size:10.5px}
 nav.rep button .nb{font-size:9.5px}
 @media(max-width:380px){nav button{font-size:10px}nav button .nb{font-size:9px}}
@@ -182,9 +182,12 @@ table.sh-lines th{font-weight:700;border-bottom:1px dashed #000;font-size:.95em}
 .sa4 table.sh-lines th,.sa4 table.sh-lines td{padding:5px 4px;border-bottom:1px solid #ddd}
 .sa4 table.sh-lines th{border-bottom:1px solid #000}
 table.sh-lines td.n,table.sh-lines th.n{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sh-tot{display:flex;justify-content:space-between;gap:8px;padding:2px 0;font-variant-numeric:tabular-nums}
+.sh-tot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;padding:2px 0;font-variant-numeric:tabular-nums}
 .sh-tot.big{font-weight:700;font-size:1.12em}
 .sh-tot span:last-child{direction:ltr;unicode-bidi:embed}
+.sh-tot>span{flex:0 0 auto;white-space:nowrap}
+.sh-tot span.shv{direction:rtl;unicode-bidi:isolate;display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+.sh-tot span.shv b{font-weight:inherit}
 .sh-foot{text-align:center;margin-top:8px;font-size:.92em}
 .sh-legend{margin-top:3px;font-size:.82em;color:#444;letter-spacing:.2px}
 .sh-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px}
@@ -204,6 +207,21 @@ table.sh-lines td.n,table.sh-lines th.n{text-align:left;font-variant-numeric:tab
 /* لينك كروم + خانة اللينك اللي يتنسخ لو الأبلكيشن رفض يفتحه */
 .copyin{width:100%;margin-top:6px;min-height:40px;padding:0 10px;border:1px solid var(--hair);border-radius:8px;
   background:#fff;font:inherit;font-size:12.5px;direction:ltr;text-align:left}
+/* أصناف سريعة في شاشة البيع: سطر واحد بيتزحلق بالعرض، مش بيزق خانة البحث */
+.quick{display:flex;gap:8px;overflow-x:auto;padding:0 0 8px;margin:2px 0 0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.quick::-webkit-scrollbar{display:none}
+.qbtn{flex:0 0 auto;max-width:190px;min-height:44px;padding:0 14px;border:1px solid var(--gline);border-radius:12px;
+  background:#fff;font:inherit;font-size:13.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.qbtn:active{background:var(--gwash)}
+/* توريد المندوبين: صف صنف بخانة كمية */
+.arow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)}
+.arow:last-child{border-bottom:0}
+.arow .an{flex:1 1 auto;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.arow .ad{display:block;color:var(--ink2);font-size:12px;font-weight:400;margin-top:2px}
+.arow input{width:86px;flex:none;min-height:40px;text-align:center;border:1px solid var(--hair);border-radius:8px;
+  font:inherit;font-size:14px;font-weight:700}
+.arow .left{flex:none;min-width:70px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{min-height:40px;padding:0 12px;border:1px solid var(--hair);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;
   color:var(--ink2);cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
@@ -452,6 +470,7 @@ nav{margin:0 0 14px;border-radius:0 0 20px 20px;top:var(--sbar);box-shadow:0 5px
     <button data-screen="sale">البيع</button>
     <button data-screen="customers">العملاء</button>
     <button data-screen="debts" class="debt-tab"><span class="nt">المديونيات</span><span class="nb" id="navdebts"></span></button>
+    <button data-screen="mine" id="navmine" style="display:none">معايا</button>
     <button data-screen="store">المخزون</button>
     <button data-screen="manage">إدارة</button>
   </nav>
@@ -516,6 +535,12 @@ function normalize(raw){
     }),
     payments: (Array.isArray(raw.payments)?raw.payments:[]).map(function(p){
       return {id:String(p.id), customerId:String(p.customerId), at:String(p.at), amount:num(p.amount), saleId:p.saleId?String(p.saleId):null, rep:String(p.rep||''), repUid:String(p.repUid||''), updatedAt:num(p.updatedAt)};
+    }),
+    allocs: (Array.isArray(raw.allocs)?raw.allocs:[]).map(function(a){
+      return {id:String(a.id), repUid:String(a.repUid||''), repName:String(a.repName||''), day:String(a.day||''),
+        at:String(a.at||new Date().toISOString()), status:(a.status === 'handed' ? 'handed' : 'draft'), updatedAt:num(a.updatedAt),
+        settle:(a.settle && a.settle.at) ? {at:String(a.settle.at), cash:num(a.settle.cash), note:String(a.settle.note||'')} : null,
+        lines:(Array.isArray(a.lines)?a.lines:[]).map(function(l){ return {productId:String(l.productId), qty:num(l.qty)}; })};
     }),
     moves: (Array.isArray(raw.moves)?raw.moves:[]).map(function(m){
       return {id:String(m.id), productId:String(m.productId), qty:num(m.qty), kind:String(m.kind||'adjust'),
@@ -604,6 +629,46 @@ function canSeeCustomer(c){
   return !r || r === myUid();
 }
 function repsList(){ return ((window.SYNC && window.SYNC.members) || []).filter(function(m){ return m.role !== 'owner'; }); }
+/* =========================================================================
+   توريد المندوبين: كل مندوب بياخد كمية أول اليوم، وبتتستبدل كل يوم.
+   الكمية دي سقف للي يبيعه — مش بتخصم من مخزن المحل. المخزن بينقص وقت البيع نفسه.
+   ========================================================================= */
+function allocDesc(a,b){ return a.at < b.at ? 1 : (a.at > b.at ? -1 : 0); }
+function repHandedAlloc(uid){
+  var l = (db.allocs||[]).filter(function(a){ return a.repUid === uid && a.status === 'handed'; }).sort(allocDesc);
+  return l[0] || null;
+}
+function repDayAlloc(uid, day){
+  var l = (db.allocs||[]).filter(function(a){ return a.repUid === uid && a.day === day; }).sort(allocDesc);
+  return l[0] || null;
+}
+function allocLineQty(a, productId){
+  if(!a) return 0;
+  var l = (a.lines||[]).filter(function(x){ return x.productId === productId; })[0];
+  return l ? num(l.qty) : 0;
+}
+function repSoldSince(uid, productId, iso){
+  var t = 0;
+  (db.moves||[]).forEach(function(m){
+    if(m.kind !== 'sale' || m.repUid !== uid || m.productId !== productId) return;
+    if(iso && m.at < iso) return;
+    t += Math.abs(num(m.qty));
+  });
+  return Math.round(t*100)/100;
+}
+/* اللي مع المندوب دلوقتي = آخر توريد اتسلّم − اللي باعه بعده */
+function repOnHand(uid, p){
+  var a = repHandedAlloc(uid);
+  if(!a) return null;
+  return Math.round((allocLineQty(a, p.id) - repSoldSince(uid, p.id, a.at)) * 100) / 100;
+}
+function repHasAlloc(){ return !amOwner() && !!repHandedAlloc(myUid()); }
+/* سقف الكمية في الفاتورة: للمندوب اللي معاه توريد = اللي معاه، ولصاحب المحل = المخزن */
+function saleCap(p){
+  var oh = repHasAlloc() ? repOnHand(myUid(), p) : null;
+  if(oh === null) return stockOf(p);
+  return Math.max(0, oh);
+}
 function repNameByUid(uid){
   var m = repsList().filter(function(x){ return x.uid === uid; })[0];
   return m ? (m.name || m.email || 'مندوب') : 'مندوب';
@@ -760,7 +825,8 @@ var ui = {
   invoiceId:null, statementId:null, printSize:'80', lastScreen:'store',
   storeSort:'', storeFilter:'all', wsMode:false, custKind:'retail', unit:{}, repDate:'', repMode:'day',
   salePaid:null, openDebt:null, repKey:null, custRep:'', assignId:null, assignFilter:'all', profitRange:'month', supMsg:'',
-  cpFor:null, cpProduct:null, cpQuery:'', cpMsg:'', undo:null, cartPrice:{}, autoPrint:true
+  cpFor:null, cpProduct:null, cpQuery:'', cpMsg:'', undo:null, cartPrice:{}, autoPrint:true,
+  allocUid:null, allocDraft:null, allocEditing:false, allocMsg:''
 };
 var app = document.getElementById('app');
 var nav = document.getElementById('nav');
@@ -1000,13 +1066,16 @@ function render(){
   renderDebtsTab();
   /* المندوب مالوش دعوة بالمخزن ولا بالتوريد ولا بالربح */
   var storeTab = nav.querySelector('[data-screen="store"]');
+  var mineTab = nav.querySelector('#navmine');
   if(!amOwner()){
-    if(ui.screen === 'store' || ui.screen === 'supply' || ui.screen === 'profit' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign' || ui.screen === 'repperf' || ui.screen === 'monthend' || ui.screen === 'paidit') ui.screen = 'sale';
+    if(ui.screen === 'store' || ui.screen === 'supply' || ui.screen === 'profit' || ui.screen === 'team' || ui.screen === 'rep-log' || ui.screen === 'assign' || ui.screen === 'repperf' || ui.screen === 'monthend' || ui.screen === 'paidit' || ui.screen === 'alloc') ui.screen = 'sale';
     nav.classList.add('rep');
     if(storeTab) storeTab.style.display = 'none';
+    if(mineTab) mineTab.style.display = '';
   } else {
     nav.classList.remove('rep');
     if(storeTab) storeTab.style.display = '';
+    if(mineTab) mineTab.style.display = 'none';
   }
   document.getElementById('fact').textContent = qty(db.products.length) + ' ' + countWord(db.products.length,'صنف','صنفين','أصناف') + ' · ' +
     qty(db.customers.length) + ' ' + countWord(db.customers.length,'عميل','عميلين','عملاء');
@@ -1031,6 +1100,8 @@ function render(){
   else if(ui.screen === 'profit') app.innerHTML = viewProfit();
   else if(ui.screen === 'repperf') app.innerHTML = viewRepPerf();
   else if(ui.screen === 'printer') app.innerHTML = viewPrinter();
+  else if(ui.screen === 'alloc') app.innerHTML = viewAlloc();
+  else if(ui.screen === 'mine') app.innerHTML = viewMine();
   else if(ui.screen === 'paidit') app.innerHTML = viewPaidEdit();
   else if(ui.screen === 'monthend') app.innerHTML = viewMonthEnd();
   else app.innerHTML = viewSummary();
@@ -1059,6 +1130,7 @@ function render(){
 /* كل تبويب فرعي بيرجع للتاب الأساسي بتاعه عشان يتعلّم في الشريط */
 function tabFor(sc){
   if(sc === 'sale' || sc === 'invoice' || sc === 'statement') return 'sale';
+  if(sc === 'mine') return 'mine';
   if(sc === 'customers') return 'customers';
   if(sc === 'debts') return 'debts';
   if(sc === 'store') return 'store';
@@ -1098,6 +1170,7 @@ function viewManage(){
   g1 += mRow('reports','reports','التقارير','مبيعات اليوم والشهر');
   if(owner) g1 += mRow('profit','profit','صافي الربح','البيع ناقص تكلفة البضاعة');
   if(owner) g1 += mRow('paidit','accounts','تعديل فاتورة قديمة','تعديل الأصناف والكميات والمدفوع');
+  if(owner) g1 += mRow('alloc','assign','توريد المندوبين','بضاعة كل مندوب أول اليوم');
   if(owner) g1 += mRow('repperf','assign','أداء المندوبين','كل واحد باع كام وحصّل كام');
   if(owner) g1 += mRow('monthend','accounts','كشوف آخر الشهر','كشف لكل العملاء جاهز واتساب');
   out += '<div class="mgroup">' + g1 + '</div>';
@@ -1354,6 +1427,245 @@ function viewPrinter(){
   out += '</div>';
   return out;
 }
+/* =========================================================================
+   توريد المندوبين (إدارة ← توريد المندوبين) — صاحب المحل بس
+   ========================================================================= */
+function viewAlloc(){
+  if(!amOwner()){ ui.screen = 'sale'; return viewSale(); }
+  var out = backBar() + '<h2>توريد المندوبين</h2>';
+  if(ui.allocUid) return out + allocPanel(ui.allocUid);
+  var reps = repsList();
+  if(!reps.length) return out + '<p class="empty">مفيش مندوبين متسجلين لسه. ضيفهم من «إدارة ← الفريق».</p>';
+  out += '<p class="note" style="margin:-4px 0 10px">كل مندوب بتحدد له بضاعته أول اليوم. الكمية دي اللي معاه — مش بتخصم من مخزن المحل، المخزن بينقص وقت البيع نفسه.</p>';
+  if(ui.allocMsg) out += '<p class="banner ok">' + esc(ui.allocMsg) + '</p>';
+  var day = todayKey();
+  out += '<div>';
+  reps.forEach(function(m){
+    var a = repDayAlloc(m.uid, day);
+    var handed = a && a.status === 'handed';
+    var units = a ? a.lines.reduce(function(x,l){ return x + num(l.qty); }, 0) : 0;
+    out += '<button class="row" data-act="open-alloc" data-id="' + esc(m.uid) + '">' +
+      '<span class="main"><span class="name">' + esc(m.name || m.email || 'مندوب') + '</span>' +
+      '<span class="detail">' + (a ? (handed ? 'اتسلّم ' + timeLabel(a.at) + ' · ' + qty(units) + ' خرطوشة' : 'متجهز · ' + qty(units) + ' خرطوشة · لسه ما اتسلّمش') : 'لسه مفيش توريد النهاردة') + '</span></span>' +
+      '<span class="chev">›</span></button>';
+  });
+  out += '</div>';
+  return out;
+}
+function allocPanel(uid){
+  var day = todayKey();
+  var cur = repDayAlloc(uid, day);
+  var handed = !!(cur && cur.status === 'handed' && !ui.allocEditing);
+  var draft = ui.allocDraft || {};
+  var out = '<div class="panel"><div class="head"><b>' + esc(repNameByUid(uid)) + '</b>' +
+    '<button class="close" data-act="alloc-back" aria-label="رجوع">×</button></div>';
+  out += '<p class="note" style="margin:0 0 10px">' + (cur
+      ? (cur.status === 'handed' ? 'اتسلّم ' + shortDate(cur.at) + ' · ' + timeLabel(cur.at) + '.' : 'متجهز ولسه ما اتسلّمش — تقدر تعدّل الكميات قبل التسليم.')
+      : 'لسه مفيش توريد النهاردة. حدّد الكميات واضغط «تسليم للمندوب».') + '</p>';
+  var total = 0;
+  out += '<div>';
+  db.products.filter(function(p){ return p.price > 0; }).forEach(function(p){
+    var per = cartonOf(p);
+    var hint = per > 1 ? ('الكرتونة ' + qty(per) + ' خرطوشة · ') : '';
+    out += '<div class="arow"><span class="an">' + esc(p.name) + '<span class="ad">' + hint + 'في المخزن ' + qty(stockOf(p)) + '</span></span>';
+    if(handed){
+      var q = allocLineQty(cur, p.id);
+      var left = repOnHand(uid, p);
+      out += '<span class="left' + (left <= 0 ? ' red' : '') + '">' + (q ? qty(q) + ' خ' : '—') + '<span class="ad">معاه ' + qty(Math.max(0, left)) + '</span></span>';
+    } else {
+      var v = num(draft[p.id]);
+      total += v;
+      out += '<input inputmode="decimal" data-act="alloc-qty" data-id="' + p.id + '" value="' + (v ? fmtQ(v) : '') + '" placeholder="0">';
+    }
+    out += '</div>';
+  });
+  out += '</div>';
+  if(!handed){
+    out += '<div class="paytotal" style="margin:12px 0 4px"><span>إجمالي التوريد</span><b>' + qty(total) + ' خرطوشة</b></div>';
+    out += '<div class="actions"><button class="primary" data-act="alloc-hand">تسليم للمندوب</button>' +
+      '<button class="secondary" data-act="alloc-save">حفظ من غير تسليم</button></div>';
+    out += '<div class="actions"><button class="ghost" data-act="alloc-yest">نفس توريد أمس</button></div>';
+  } else {
+    out += '<div class="actions"><button class="secondary" data-act="alloc-edit">تعديل الكميات</button></div>';
+    out += settleBox(uid, day, true);
+  }
+  /* كشف التوريد: طباعة من الموبايل أو على طابعة البلوتوث */
+  out += '<div class="actions" style="margin-top:12px">' +
+    '<button class="secondary" data-act="alloc-print">طباعة كشف التوريد</button>' +
+    (btSupported() ? '<button class="secondary" data-act="alloc-bt">طباعة بلوتوث</button>' : '') + '</div>';
+  out += '<div class="tools" style="margin:2px 0 0"><div class="chips">' +
+    chip('set-size', '58', 'رول 58مم', ui.printSize === '58') +
+    chip('set-size', '80', 'رول 80مم', ui.printSize === '80') +
+    chip('set-size', 'a4', 'A4', ui.printSize === 'a4') + '</div></div>';
+  return out + '</div>';
+}
+/* كشف التوريد اللي بيتطبع ويمشي مع المندوب */
+function allocSheet(uid, a){
+  var day = a ? a.at : new Date().toISOString();
+  var lines = a ? (a.lines || []) : [];
+  var units = lines.reduce(function(x,l){ return x + num(l.qty); }, 0);
+  var cartons = lines.reduce(function(x,l){
+    var p = db.products.filter(function(y){ return y.id === l.productId; })[0];
+    var per = p ? cartonOf(p) : 0;
+    return x + (per > 1 ? num(l.qty) / per : 0);
+  }, 0);
+  cartons = Math.round(cartons * 100) / 100;
+  var out = '<div class="sheet s' + ui.printSize + '">' + sheetHead('كشف توريد مندوب') +
+    '<div class="sh-meta">' +
+      '<div><span>المندوب</span><b>' + esc(repNameByUid(uid)) + '</b></div>' +
+      '<div><span>التاريخ</span><b>' + fullDate(day) + (a ? ' · ' + timeLabel(a.at) : '') + '</b></div>' +
+      '<div><span>الحالة</span><b>' + (a ? (a.status === 'handed' ? 'اتسلّم' : 'متجهز — لسه ما اتسلّمش') : 'مفيش توريد') + '</b></div>' +
+    '</div><div class="sh-sep"></div>' +
+    '<table class="sh-lines"><thead><tr><th>الصنف</th><th class="n">كمية</th><th class="n">كرتونة</th></tr></thead><tbody>';
+  lines.forEach(function(l){
+    var p = db.products.filter(function(x){ return x.id === l.productId; })[0];
+    var per = p ? cartonOf(p) : 0;
+    out += '<tr><td>' + esc(p ? p.name : l.productId) + '</td><td class="n">' + qty(l.qty) + ' خ</td><td class="n">' +
+      (per > 1 ? fmtQ(num(l.qty) / per) : '—') + '</td></tr>';
+  });
+  if(!lines.length) out += '<tr><td colspan="3">مفيش أصناف</td></tr>';
+  out += '</tbody></table>' +
+    '<div class="sh-legend">خ = خرطوشة</div><div class="sh-sep"></div>' +
+    '<div class="sh-tot"><span>عدد الأصناف</span><span>' + qty(lines.length) + '</span></div>' +
+    '<div class="sh-tot big"><span>إجمالي الكمية</span><span class="shv"><b>' + qty(units) + '</b><b>خرطوشة</b></span></div>' +
+    '<div class="sh-tot"><span>يعني بالكرتونة</span><span class="shv"><b>' + fmtQ(cartons) + '</b><b>كرتونة</b></span></div>' +
+    '<div class="sh-sep"></div>' +
+    '<div class="sh-foot" style="text-align:start">توقيع المندوب: ..............................</div>' +
+    '<div class="sh-foot">الكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.</div>' +
+    '</div>';
+  return out;
+}
+function drawAllocReceipt(uid, a){
+  var doc = receiptDoc(bt.width);
+  docCenter(doc, shopName(), 30, '700');
+  if(db.shop && db.shop.phone) docCenter(doc, db.shop.phone, 20, '400');
+  docCenter(doc, 'كشف توريد مندوب', 22, '600');
+  docSep(doc);
+  docMeta(doc, 'المندوب', repNameByUid(uid), 22, 'rtl');
+  docMeta(doc, 'التاريخ', a ? (fullDate(a.at) + ' · ' + timeLabel(a.at)) : fullDate(new Date().toISOString()), 20, 'rtl');
+  docMeta(doc, 'الحالة', a ? (a.status === 'handed' ? 'اتسلّم' : 'متجهز') : 'مفيش توريد', 20, 'rtl');
+  docSep(doc);
+  docTableHead(doc, ['الصنف', 'كمية', 'كرتونة', '']);
+  var units = 0, cartons = 0;
+  (a ? a.lines : []).forEach(function(l){
+    var p = db.products.filter(function(x){ return x.id === l.productId; })[0];
+    var per = p ? cartonOf(p) : 0;
+    units += num(l.qty);
+    if(per > 1) cartons += num(l.qty) / per;
+    docTableRow(doc, [p ? p.name : l.productId, cash(l.qty), per > 1 ? cash(num(l.qty) / per) : '—', '']);
+  });
+  if(!a || !a.lines.length) docCenter(doc, 'مفيش أصناف', 20, '400');
+  docSep(doc);
+  docCenter(doc, 'إجمالي الكمية: ' + cash(units) + ' خرطوشة = ' + cash(Math.round(cartons*100)/100) + ' كرتونة', 24, '700');
+  docSep(doc);
+  docCenter(doc, 'توقيع المندوب', 20, '600');
+  docCenter(doc, '..............................', 20, '400');
+  return cropDoc(doc);
+}
+/* تصفية آخر اليوم: باع كام، حصّل كام، فاضل معاه إيه، وسلّم كام */
+function settleInfo(uid, day){
+  var salesT = 0, salesN = 0;
+  (db.sales || []).forEach(function(s){
+    if(dayKey(s.at) !== day) return;
+    var mine = (s.repUid && s.repUid === uid) || (!s.repUid && s.rep && s.rep === repNameByUid(uid));
+    if(!mine) return;
+    salesT += num(s.total); salesN++;
+  });
+  var collected = 0;
+  (db.payments || []).forEach(function(p){
+    if(dayKey(p.at) !== day) return;
+    if(p.repUid && p.repUid === uid) collected += num(p.amount);
+  });
+  var leftUnits = 0, leftValue = 0;
+  db.products.forEach(function(p){
+    var l = repOnHand(uid, p);
+    if(l === null || l <= 0) return;
+    leftUnits += l;
+    leftValue += l * num(p.price);
+  });
+  var a = repDayAlloc(uid, day);
+  var handed = (a && a.settle) ? num(a.settle.cash) : null;
+  return {salesTotal: Math.round(salesT*100)/100, salesCount: salesN,
+          collected: Math.round(collected*100)/100,
+          leftUnits: Math.round(leftUnits*100)/100, leftValue: Math.round(leftValue*100)/100,
+          handed: handed, diff: handed === null ? null : Math.round((collected - handed)*100)/100};
+}
+function settleBox(uid, day, editable){
+  var s = settleInfo(uid, day);
+  var out = '<div class="panel" style="margin:12px 0 0"><div class="head"><b>تصفية آخر اليوم</b></div>' +
+    '<div class="stats">' +
+      '<div class="stat"><span>باع</span><b>' + money(s.salesTotal) + '</b><i>' + qty(s.salesCount) + ' فاتورة</i></div>' +
+      '<div class="stat"><span>حصّل كاش</span><b>' + money(s.collected) + '</b></div>' +
+    '</div>' +
+    '<div class="stats">' +
+      '<div class="stat"><span>بضاعة معاه</span><b>' + qty(s.leftUnits) + ' خرطوشة</b><i>بسعر البيع ' + money(s.leftValue) + '</i></div>' +
+      '<div class="stat"><span>سلّم كاش</span><b>' + (s.handed === null ? '—' : money(s.handed)) + '</b></div>' +
+    '</div>';
+  if(s.handed !== null){
+    out += '<p class="note" style="font-size:14px;font-weight:700;color:' + (Math.abs(s.diff) < 0.01 ? 'var(--teal)' : 'var(--red)') + '">' +
+      (Math.abs(s.diff) < 0.01 ? 'الفلوس مطابقة.' : (s.diff > 0 ? 'ناقص ' + money(s.diff) + ' لسه ما سلّمهمش.' : 'سلّم زيادة ' + money(-s.diff) + '.')) + '</p>';
+    out += '<p class="note">اتسجلت ' + shortDate((repDayAlloc(uid, day) || {settle:{at:new Date().toISOString()}}).settle.at) + ' · ' + timeLabel((repDayAlloc(uid, day) || {settle:{at:new Date().toISOString()}}).settle.at) + '</p>';
+  }
+  if(editable){
+    out += '<label class="field"><span>الكاش اللي سلّمه (ج.م)</span>' +
+      '<input type="text" class="num" inputmode="decimal" id="settle-cash" data-act="settle-cash" value="' + (s.handed === null ? fmtQ(s.collected) : fmtQ(s.handed)) + '"></label>' +
+      '<div class="actions"><button class="primary" data-act="alloc-settle">تسجيل التسليم</button></div>';
+  }
+  return out + '</div>';
+}
+function allocSave(hand){
+  if(!amOwner() || !ui.allocUid) return;
+  var rid = ui.allocUid, day = todayKey();
+  var lines = [];
+  Array.prototype.forEach.call(document.querySelectorAll('[data-act="alloc-qty"]'), function(inp){
+    var q = parseNum(inp.value);
+    if(q && q > 0) lines.push({productId: inp.getAttribute('data-id'), qty: Math.round(q * 100) / 100});
+  });
+  if(!lines.length){ alertBox('حدّد كمية لصنف واحد على الأقل قبل الحفظ.'); return; }
+  var cur = repDayAlloc(rid, day);
+  var now = new Date().toISOString();
+  var rec = cur || {id: uid('al'), repUid: rid, repName: repNameByUid(rid), day: day, at: now, status: 'draft', lines: [], updatedAt: Date.now()};
+  rec.lines = lines;
+  rec.repName = repNameByUid(rid);
+  rec.updatedAt = Date.now();
+  if(hand && rec.status !== 'handed'){ rec.status = 'handed'; rec.at = now; }
+  if(!cur) db.allocs.push(rec);
+  syncRec('allocs', rec);
+  saveDB();
+  ui.allocEditing = false;
+  var units = lines.reduce(function(a,l){ return a + num(l.qty); }, 0);
+  ui.allocMsg = (rec.status === 'handed' ? 'اتسلّم لـ' : 'اتحفظ لـ') + rec.repName + ' · ' + qty(units) + ' خرطوشة';
+  ui.allocDraft = null;
+  render();
+}
+
+/* =========================================================================
+   بضاعتي (المندوب): الكميات اللي معاه هو بس
+   ========================================================================= */
+function viewMine(){
+  var uid = myUid();
+  var a = repHandedAlloc(uid);
+  var out = '<h2>بضاعتي</h2>';
+  if(!a) return out + '<div class="panel"><p class="note" style="margin:0">لسه مفيش توريد ليك. صاحب المحل بيسلّمك بضاعة أول اليوم، وبعدها هتلاقي الكميات هنا وفي شاشة البيع.</p></div>';
+  var left = 0, sold = 0, rows = '';
+  db.products.forEach(function(p){
+    var q = allocLineQty(a, p.id);
+    if(q <= 0) return;
+    var s2 = repSoldSince(uid, p.id, a.at);
+    var l = repOnHand(uid, p);
+    left += Math.max(0, l); sold += s2;
+    rows += '<div class="arow"><span class="an">' + esc(p.name) + '<span class="ad">اتسلّم ' + qty(q) + ' · اتباع ' + qty(s2) + '</span></span>' +
+      '<span class="left' + (l <= 0 ? ' red' : '') + '">' + (l <= 0 ? 'خلص' : qty(l)) + '<span class="ad">فاضل</span></span></div>';
+  });
+  out += '<div class="panel"><div class="paytotal" style="margin:0 0 4px"><span>معاك دلوقتي</span><b>' + qty(left) + ' خرطوشة</b></div>' +
+    '<p class="note" style="margin:0 0 10px">توريد ' + shortDate(a.at) + ' · ' + timeLabel(a.at) + '</p>' +
+    '<div class="stats"><div class="stat"><span>اتسلّم</span><b>' + qty(left + sold) + '</b></div>' +
+    '<div class="stat"><span>اتباع</span><b>' + qty(sold) + '</b></div></div>' + rows + '</div>';
+  out += settleBox(uid, todayKey(), false);
+  out += '<p class="note">الكميات دي اللي معاك انت بس، وبتتحدد من صاحب المحل أول اليوم. لو صنف خلص من عندك مش هيظهر في شاشة البيع.</p>';
+  return out;
+}
+
 /* =========================================================================
    التوريد (شاشة لوحدها)
    ========================================================================= */
@@ -2179,18 +2491,37 @@ function saleItemList(){
   var ws = !!ui.wsMode, c = saleCustomerObj();
   var q = String(ui.saleQuery || '').trim();
   var best = bestSellers();
-  var list = db.products.filter(function(p){ return (ws ? (wsPriceOf(p) > 0 || p.price > 0) : p.price > 0) && stockOf(p) > 0; });
+  var list = db.products.filter(function(p){ return (ws ? (wsPriceOf(p) > 0 || p.price > 0) : p.price > 0) && saleCap(p) > 0; });
   if(q) list = list.filter(function(p){ return matches(p.name, q); });
   if(ui.saleSort === 'name') list = list.slice().sort(function(a,b){ return String(a.name||'').localeCompare(String(b.name||''),'ar'); });
   else if(ui.saleSort === 'price-desc') list = list.slice().sort(function(a,b){ return lineDefaultPrice(b,c,unitOfProduct(b)) - lineDefaultPrice(a,c,unitOfProduct(a)); });
-  else if(ui.saleSort === 'qty-desc') list = list.slice().sort(function(a,b){ return stockOf(b) - stockOf(a); });
-  else if(ui.saleSort === 'qty-asc') list = list.slice().sort(function(a,b){ return stockOf(a) - stockOf(b); });
+  else if(ui.saleSort === 'qty-desc') list = list.slice().sort(function(a,b){ return saleCap(b) - saleCap(a); });
+  else if(ui.saleSort === 'qty-asc') list = list.slice().sort(function(a,b){ return saleCap(a) - saleCap(b); });
   else list = list.slice().sort(function(a,b){
     var d = (best[b.id] || 0) - (best[a.id] || 0);
     if(d) return d;
     return String(a.name || '').localeCompare(String(b.name || ''), 'ar');
   });
   return list;
+}
+/* الأصناف السريعة: أكتر الأصناف اللي بتتبيع فعلاً من الفواتير (آخر ٣٠ يوم بوزن مضاعف)،
+   ولو لسه مفيش فواتير بنعرض أصناف موجودة عشان الشاشة تبقى مفيدة من أول يوم. */
+function quickProducts(n){
+  n = n || 6;
+  var score = {}, cutoff = Date.now() - 30 * 86400000;
+  (db.sales || []).forEach(function(s){
+    var w = (Date.parse(s.at) >= cutoff) ? 2 : 1;
+    (s.lines || []).forEach(function(l){
+      if(!l || !l.productId) return;
+      score[l.productId] = (score[l.productId] || 0) + w;
+    });
+  });
+  var list = db.products.filter(function(p){ return p.price > 0 && saleCap(p) > 0; });
+  list.sort(function(a,b){
+    var d = (score[b.id] || 0) - (score[a.id] || 0);
+    return d ? d : 0;
+  });
+  return list.slice(0, n);
 }
 function fillItemPop(){
   var pop = document.getElementById('ipop');
@@ -2305,6 +2636,14 @@ function viewSale(){
     '<input type="search" data-act="item-query" value="' + esc(ui.saleQuery) + '" placeholder="دوّر على صنف واختاره" autocomplete="off"></label>' +
     '<div class="cpop" id="ipop" hidden></div></div>';
 
+  /* أصناف سريعة: سطر واحد تحت البحث — لو مفيش أصناف متاحة الصف مش بيظهر خالص */
+  var qp = quickProducts(6);
+  if(qp.length){
+    out += '<div class="quick">' + qp.map(function(p){
+      return '<button class="qbtn" data-act="pick-item" data-id="' + p.id + '" title="' + esc(stockInUnit(p)) + '">' + esc(p.name) + '</button>';
+    }).join('') + '</div>';
+  }
+
   if(!lines.length){
     out += '<p class="empty">لسه مفيش أصناف. دوّر على صنف فوق واختاره، وهيتضاف هنا.</p>';
   } else {
@@ -2314,7 +2653,8 @@ function viewSale(){
       var u = unitOfProduct(p);
       var per = cartonOf(p);
       var pr = linePriceFor(p, c);
-      var maxU = u === 'carton' ? (stockOf(p) / per) : stockOf(p);
+      var capL = saleCap(p);
+      var maxU = u === 'carton' ? (capL / per) : capL;
       out += '<div class="sline">' +
         '<div class="sl-top"><span class="sl-name">' + esc(p.name) + '</span>' +
         '<span class="sl-sum" id="lsum-' + p.id + '">' + money(pr * n) + '</span>' +
@@ -3313,6 +3653,7 @@ async function btPrintDoc(kind, saleObj){
   if(!btSupported()){ btSet('المتصفح ده مش بيدعم البلوتوث من صفحة ويب.', false); return false; }
   var canvas = null;
   if(kind === 'test') canvas = drawTestReceipt();
+  else if(kind === 'alloc'){ canvas = drawAllocReceipt(saleObj, repDayAlloc(saleObj, todayKey())); }
   else if(kind !== 'doc' && ui.screen === 'statement'){ var sc = currentStatementCustomer(); if(sc) canvas = drawStatementReceipt(sc); }
   else { var sale = saleObj || currentSale(); if(sale) canvas = drawInvoiceReceipt(sale); }
   if(!canvas){ btSet('مفيش حاجة للطباعة.', false); return false; }
@@ -3353,9 +3694,48 @@ document.addEventListener('click', function(ev){
   else if(act === 'open-statement'){ ui.lastScreen = ui.screen; ui.statementId = id; ui.screen = 'statement'; render(); }
   else if(act === 'back-from-sheet'){ ui.screen = ui.lastScreen || 'store'; ui.invoiceId = null; ui.statementId = null; render(); }
   else if(act === 'print'){ printDocEmpty(); setPageSize(ui.printSize); printWithWatch(); }
-  else if(act === 'set-size'){ savePaper(el.getAttribute('data-size')); render(); setPageSize(ui.printSize); }
+  else if(act === 'set-size'){ savePaper(el.getAttribute('data-size') || el.getAttribute('data-val')); render(); setPageSize(ui.printSize); }
   else if(act === 'paper-size'){ savePaper(el.getAttribute('data-val')); render(); }
   else if(act === 'phone-test'){ phonePrintTest(); }
+  else if(act === 'open-alloc'){
+    if(!amOwner()) return;
+    ui.allocUid = id; ui.allocEditing = false; ui.allocDraft = {}; ui.allocMsg = '';
+    var curA = repDayAlloc(id, todayKey());
+    if(curA) curA.lines.forEach(function(l){ ui.allocDraft[l.productId] = num(l.qty); });
+    render();
+  }
+  else if(act === 'alloc-back'){ ui.allocUid = null; ui.allocDraft = null; ui.allocEditing = false; render(); }
+  else if(act === 'alloc-yest'){
+    if(!ui.allocUid) return;
+    var prev = (db.allocs||[]).filter(function(a){ return a.repUid === ui.allocUid && a.status === 'handed' && a.day !== todayKey(); }).sort(allocDesc)[0];
+    if(!prev){ alertBox('مفيش توريد قديم للمندوب ده تنسخه.'); return; }
+    ui.allocDraft = {};
+    prev.lines.forEach(function(l){ ui.allocDraft[l.productId] = num(l.qty); });
+    render();
+  }
+  else if(act === 'alloc-print'){
+    var apU = ui.allocUid; if(!apU) return;
+    printDocFill(allocSheet(apU, repDayAlloc(apU, todayKey())), ui.printSize, 'alloc');
+    printWithWatch();
+  }
+  else if(act === 'alloc-bt'){ btPrintDoc('alloc', ui.allocUid); }
+  else if(act === 'alloc-settle'){
+    var stU = ui.allocUid; if(!stU || !amOwner()) return;
+    var cashEl = document.getElementById('settle-cash');
+    var cashV = cashEl ? parseNum(cashEl.value) : null;
+    if(cashV === null || cashV < 0){ alertBox('اكتب المبلغ اللي سلّمه.'); return; }
+    var stA = repDayAlloc(stU, todayKey());
+    if(!stA){ alertBox('مفيش توريد النهاردة للمندوب ده.'); return; }
+    stA.settle = {at: new Date().toISOString(), cash: Math.round(cashV*100)/100, note: ''};
+    stA.updatedAt = Date.now();
+    syncRec('allocs', stA);
+    saveDB();
+    ui.allocMsg = 'اتسجل تسليم ' + money(cashV) + ' من ' + repNameByUid(stU);
+    render();
+  }
+  else if(act === 'alloc-save'){ allocSave(false); }
+  else if(act === 'alloc-hand'){ allocSave(true); }
+  else if(act === 'alloc-edit'){ ui.allocEditing = true; ui.allocDraft = {}; var curB = repDayAlloc(ui.allocUid, todayKey()); if(curB) curB.lines.forEach(function(l){ ui.allocDraft[l.productId] = num(l.qty); }); render(); }
   else if(act === 'print-hint-close'){ printHintOn = false; renderBanner(); }
   else if(act === 'print-hint-bt'){ printHintOn = false; bt.panel = true; render(); }
   else if(act === 'chrome-hint-close'){ chromeHintOff = true; try{ window.localStorage.setItem('shop-chromehint-v1','off'); }catch(e){} renderBanner(); }
@@ -3739,12 +4119,13 @@ document.addEventListener('click', function(ev){
     ui.done = null;
     var ip = db.products.filter(function(x){ return x.id === id; })[0];
     if(!ip) return;
-    if(stockOf(ip) <= 0){ alertBox('«' + ip.name + '» مخزونه خلص.'); return; }
+    if(saleCap(ip) <= 0){ alertBox(repHasAlloc() ? ('«' + ip.name + '» خلص من اللي معاك.' ) : ('«' + ip.name + '» مخزونه خلص.')); return; }
     var curN = ui.cart[ip.id] || 0;
     var uNow = unitOfProduct(ip);
-    var maxNow = uNow === 'carton' ? (stockOf(ip) / cartonOf(ip)) : stockOf(ip);
+    var capNow = saleCap(ip);
+    var maxNow = uNow === 'carton' ? (capNow / cartonOf(ip)) : capNow;
     if(curN >= maxNow){
-      alertBox('مفيش أكتر من كده في المخزن: «' + ip.name + '» باقي ' + stockInUnit(ip) + '.');
+      alertBox(repHasAlloc() ? ('معاك من «' + ip.name + '» ' + fmtQ(saleCap(ip)) + ' خرطوشة بس.') : ('مفيش أكتر من كده في المخزن: «' + ip.name + '» باقي ' + stockInUnit(ip) + '.'));
       return;
     }
     if(!curN){
@@ -3799,7 +4180,8 @@ document.addEventListener('click', function(ev){
   else if(act === 'set-sort'){ ui.saleSort = el.getAttribute('data-val') || ''; ui.sortOpen = false; render(); }
   else if(act === 'cart-plus'){ var pp = db.products.filter(function(p){ return p.id === id; })[0];
     if(!pp) return;
-    var maxP = unitOfProduct(pp) === 'carton' ? (stockOf(pp) / cartonOf(pp)) : stockOf(pp);
+    var capP = saleCap(pp);
+    var maxP = unitOfProduct(pp) === 'carton' ? (capP / cartonOf(pp)) : capP;
     var nv = Math.round(((ui.cart[id]||0) + 1) * 100) / 100;
     ui.cart[id] = Math.min(Math.round(maxP * 100) / 100, nv); render(); }
   else if(act === 'cart-minus'){ ui.cart[id] = Math.max(0, Math.round(((ui.cart[id]||0) - 1) * 100) / 100); render(); }
@@ -3838,7 +4220,22 @@ document.addEventListener('click', function(ev){
         if(u === 'carton') ln.per = cartonOf(p);
         saleLines.push(ln);
       });
-      var sum = Math.round(saleLines.reduce(function(a,l){ return a + l.price*l.qty; },0)*100)/100;
+      /* المندوب مايبيعش أكتر من اللي معاه، حتى لو الكمية كانت في السلة قبل ما التوريد يتعدل */
+      if(repHasAlloc()){
+        var overLine = null;
+        saleLines.forEach(function(l){
+          if(overLine) return;
+          var pp2 = db.products.filter(function(x){ return x.id === l.productId; })[0];
+          if(!pp2) return;
+          var inSingles = l.unit === 'carton' ? num(l.qty) * cartonOf(pp2) : num(l.qty);
+          if(inSingles > saleCap(pp2) + 0.0001) overLine = {name:l.name, cap:saleCap(pp2), want:inSingles};
+        });
+        if(overLine){
+          alertBox('«' + overLine.name + '» معاك ' + fmtQ(overLine.cap) + ' خرطوشة بس، والفاتورة فيها ' + fmtQ(overLine.want) + '. قلّل الكمية أو كلّم صاحب المحل.');
+          return;
+        }
+      }
+      var sum = Math.round(saleLines.reduce(function(a, l){ return a + l.price*l.qty; },0)*100)/100;
       var paidNow = ui.salePaid === null || ui.salePaid === undefined ? sum : Math.round(Math.max(0, num(ui.salePaid))*100)/100;
       var before = balance(cust.id);
       var lim = limitOf(cust);
@@ -4012,7 +4409,8 @@ document.addEventListener('click', function(ev){
 function commitCartQty(pr, raw){
   if(!pr) return;
   var u = unitOfProduct(pr);
-  var maxQ = u === 'carton' ? (stockOf(pr) / cartonOf(pr)) : stockOf(pr);
+  var cap = saleCap(pr);
+  var maxQ = u === 'carton' ? (cap / cartonOf(pr)) : cap;
   var v = parseNum(raw);
   if(v === null || v < 0) v = 0;
   v = Math.round(v * 100) / 100;
