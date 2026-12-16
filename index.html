@@ -511,7 +511,7 @@ nav button .nb{font-size:9px}
 .quick{padding:0 0 6px}
 .qbtn{min-height:38px;font-size:12.5px;padding:0 12px}
 body.hassalebar footer{display:none}
-.payrow{padding:6px 9px}
+.payrow{padding:6px 9px;padding-left:62px}
 .payrow .psum b{font-size:16px}
 
 
@@ -3694,6 +3694,46 @@ function custPickable(){
   var ws = !!ui.wsMode;
   return db.customers.filter(function(x){ return canSeeCustomer(x) && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); });
 }
+/* القايمة المنسدلة بتتفتح تحت الخانة اللي بتكتب فيها بالظبط، وبتملأ اللي فاضي فوق الكيبورد */
+function placePop(pop, input, minW){
+  if(!pop || !input) return;
+  var r = input.getBoundingClientRect();
+  var vv = window.visualViewport;
+  var vh = (vv && vv.height) ? vv.height : window.innerHeight;
+  var vw = (vv && vv.width) ? vv.width : window.innerWidth;
+  var edge = 8, gap = 6;
+  var top = r.bottom + gap;
+  var below = vh - top - edge;
+  var above = r.top - gap - edge;
+  var useAbove = below < 170 && above > below;
+  var maxH = Math.max(150, Math.min(useAbove ? above : below, 340));
+  /* العرض: عرض الخانة، وبحد أدنى مريح عشان الاسم والرقم يبانوا في سطر واحد */
+  var w = Math.max(Math.round(r.width), Math.round(minW || 0));
+  w = Math.min(w, vw - edge * 2);
+  var left = Math.max(edge, Math.round(r.left));
+  if(left + w > vw - edge) left = Math.max(edge, vw - edge - w);
+  pop.style.position = 'fixed';
+  pop.style.left = left + 'px';
+  pop.style.width = w + 'px';
+  pop.style.right = 'auto';
+  pop.style.top = Math.round(useAbove ? Math.max(edge, r.top - gap - maxH) : top) + 'px';
+  pop.style.maxHeight = Math.round(maxH) + 'px';
+  pop.style.overflowY = 'auto';
+  pop.style.overflowX = 'hidden';
+  pop.style.webkitOverflowScrolling = 'touch';
+}
+function placeOpenPops(){
+  var c = document.getElementById('cpop');
+  if(c && !c.hidden) placePop(c, document.querySelector('[data-act="cust-query"]'));
+  var i = document.getElementById('ipop');
+  if(i && !i.hidden) placePop(i, document.querySelector('[data-act="item-query"]'));
+}
+window.addEventListener('resize', placeOpenPops);
+window.addEventListener('scroll', placeOpenPops, true);
+if(window.visualViewport){
+  window.visualViewport.addEventListener('resize', placeOpenPops);
+  window.visualViewport.addEventListener('scroll', placeOpenPops);
+}
 function fillCustPop(){
   var pop = document.getElementById('cpop');
   if(!pop) return;
@@ -3711,6 +3751,7 @@ function fillCustPop(){
     }).join('');
   }
   pop.hidden = false;
+  placePop(pop, document.querySelector('[data-act="cust-query"]'), 300);
 }
 function closeCustPop(clearQuery){
   var pop = document.getElementById('cpop');
@@ -3897,6 +3938,7 @@ function fillItemPop(){
     }).join('');
   }
   pop.hidden = false;
+  placePop(pop, document.querySelector('[data-act="item-query"]'), 260);
 }
 function closeItemPop(clearQuery){
   var pop = document.getElementById('ipop');
