@@ -1948,8 +1948,15 @@ function peOpen(sale){
   ui.peDraft = {paid: salePaid(sale),
     lines: (sale.lines || []).map(function(l){ return {productId:l.productId, name:l.name, qty:num(l.qty), price:num(l.price), unit:(l.unit === 'carton' ? 'carton' : 'single'), per:num(l.per)}; })};
 }
+function peAllowed(){
+  if(amOwner()) return true;
+  var s = ui.peId ? db.sales.filter(function(x){ return x.id === ui.peId; })[0] : null;
+  return !!(s && saleIsMine(s));
+}
 function viewPaidEdit(){
-  if(!amOwner()){ ui.screen = 'sale'; return viewSale(); }
+  var peCur = ui.peId ? db.sales.filter(function(x){ return x.id === ui.peId; })[0] : null;
+  /* المالك بيعدّل أي فاتورة، والمندوب بيعدّل فواتيره هو بس */
+  if(!amOwner() && !(peCur && saleIsMine(peCur))){ ui.screen = 'sale'; return viewSale(); }
   var out = backBar() + '<h2>تعديل فاتورة قديمة</h2>';
   if(ui.peMsg) out += '<p class="banner ok">' + esc(ui.peMsg) + '</p>';
   var sale = ui.peId ? db.sales.filter(function(x){ return x.id === ui.peId; })[0] : null;
@@ -3764,6 +3771,7 @@ function viewInvoice(){
     (c ? '<button class="ghost" data-act="open-statement" data-id="' + c.id + '">كشف حساب العميل</button>' : '') +
     '<button class="secondary" data-act="wa-invoice-img" data-id="' + sale.id + '">واتساب (صورة)</button>' +
     '<button class="ghost" data-act="wa-invoice" data-id="' + sale.id + '">واتساب (نص)</button>' +
+    ((amOwner() || saleIsMine(sale)) ? '<button class="ghost" data-act="pe-open" data-id="' + sale.id + '">تعديل الفاتورة</button>' : '') +
     (amOwner() ? '<button class="ghost" data-act="open-return" data-id="' + sale.id + '">مرتجع</button>' : '') +
     (amOwner() ? '<button class="ghost dangertxt" data-act="cancel-sale" data-id="' + sale.id + '">إلغاء الفاتورة</button>' : '') +
     '</div>';
@@ -5768,7 +5776,7 @@ function docTotal(doc, label, value, big){
   doc.y = y + Math.round(px * doc.s * 1.6);
 }
 function cropDoc(doc){
-  var h = Math.max(40, Math.min(doc.c.height, doc.y + Math.round(doc.pad * 0.45)));
+  var h = Math.max(40, Math.min(doc.c.height, doc.y + Math.round(doc.pad * 1.3)));
   var out = document.createElement('canvas');
   out.width = doc.w; out.height = h;
   var ctx = out.getContext('2d');
@@ -5843,54 +5851,90 @@ function drawInvoiceReceipt(sale){
   var paidNow = salePaid(sale);
   var invCredit = Math.max(0, num(sale.total) - paidNow);
   var balNow = c ? balance(c.id) : 0;
-  var balBefore = c ? (balNow - invCredit) : 0;
-  var head = 'فاتورة مبيعات' + (invCredit > 0.004 ? ' - اجل' : ' - نقدي');
+  var balBefore = c ? Math.round((balNow - invCredit) * 100) / 100 : 0;
+  var isCredit = invCredit > 0.004;
+  var head = isCredit ? 'فاتورة أجل' : 'فاتورة نقدي';
+
+  /* الهيدر: اسم المحل والتليفون */
   docCenter(doc, shopName(), 26, '700');
-  docCenter(doc, head, 32, '700');
-  if(db.shop && db.shop.phone) docCenter(doc, db.shop.phone, 22, '400');
-  doc.y += Math.round(3 * doc.s);
-  var iso = String(sale.at || '').slice(0, 10);
-  var info = [{frac:0.5, align:'right', dir:'rtl'}, {frac:0.5, align:'left', dir:'ltr'}];
-  docGrid(doc, info, [
-    {cells:['الرقم', saleNo(sale)]},
-    {cells:['التاريخ', iso]},
-    {cells:['عميل', c ? c.name : 'عميل نقدي']}
-  ], 26);
-  var cols = [{frac:0.07, align:'center', dir:'ltr'}, {frac:0.27, align:'right', dir:'rtl'},
-              {frac:0.16, align:'center', dir:'ltr'}, {frac:0.16, align:'center', dir:'ltr'},
-              {frac:0.34, align:'center', dir:'ltr'}];
+  if(db.shop && db.shop.phone) docCenter(doc, db.shop.phone, 20, '400');
+  docRule(doc);
+
+  /* نوع الفاتورة ورقمها — الرقم هو أبرز حاجة في الورقة */
+  docCenter(doc, head, 30, '700');
+  docCenter(doc, 'فاتورة رقم ' + saleNo(sale), 34, '700');
+  docRule(doc);
+
+  /* التاريخ والعميل */
+  docGrid(doc, [{frac:0.34, align:'right', dir:'rtl'}, {frac:0.66, align:'left', dir:'rtl'}], [
+    {cells:['التاريخ', String(sale.at || '').slice(0, 10)]},
+    {cells:['العميل', c ? c.name : 'عميل نقدي']}
+  ], 24);
+  if(c && c.phone) docGrid(doc, [{frac:0.34, align:'right', dir:'rtl'}, {frac:0.66, align:'left', dir:'rtl'}], [
+    {cells:['تليفون', String(c.phone)]}
+  ], 22);
+  if(sale.editedAt) docCenter(doc, 'اتعدلت في ' + String(sale.editedAt).slice(0, 10), 20, '600');
+  docRule(doc);
+
+  /* الأصناف */
+  var cols = [{frac:0.07, align:'center', dir:'ltr'}, {frac:0.35, align:'right', dir:'rtl'},
+              {frac:0.14, align:'center', dir:'ltr'}, {frac:0.16, align:'center', dir:'ltr'},
+              {frac:0.28, align:'center', dir:'ltr'}];
   var rows = [{cells:['#', 'الصنف', 'كمية', 'سعر', 'اجمالي'], bold:true, px:18}];
   sale.lines.forEach(function(l, i){
     rows.push({cells:[String(i + 1), l.name, qty(l.qty), cash(l.price), cash(l.price * l.qty)]});
   });
-  if(num(sale.discount) > 0) rows.push({cells:['', 'خصم', '', '', '-' + cash(sale.discount)]});
-  rows.push({cells:['', 'الاجمالي', '', '', cash(sale.total)], bold:true});
+  docGrid(doc, cols, rows, 24);
+  docRule(doc);
+
   var totUnits = sale.lines.reduce(function(a, l){
     var q = num(l.qty);
     return a + (l.unit === 'carton' ? q * (num(l.per) > 0 ? num(l.per) : cartonOf({})) : q);
   }, 0);
-  docGrid(doc, cols, rows, 25);
-  docGrid(doc, [{frac:0.66, align:'right', dir:'rtl'}, {frac:0.34, align:'left', dir:'ltr'}],
-    [{cells:['إجمالي الكمية', qty(Math.round(totUnits * 100) / 100)]}], 24);
-  var tcols = [{frac:0.72, align:'right', dir:'rtl'}, {frac:0.28, align:'left', dir:'ltr'}];
+  var tcols = [{frac:0.62, align:'right', dir:'rtl'}, {frac:0.38, align:'left', dir:'ltr'}];
   var trows = [];
-  if(c){
-    trows.push({cells:['الحساب السابق (عليكم)', cash(balBefore)]});
-    trows.push({cells:['اجمالي الفاتورة', cash(sale.total)]});
-    trows.push({cells:['الاجمالي', cash(balBefore + num(sale.total))]});
-    trows.push({cells:['المدفوع', cash(paidNow)]});
-    trows.push({cells:['الحساب الحالي', cash(balNow)], bold:true});
-  } else {
-    trows.push({cells:['اجمالي الفاتورة', cash(sale.total)]});
-    trows.push({cells:['المدفوع', cash(paidNow)]});
-    trows.push({cells:['الباقي', cash(invCredit)], bold:true});
-  }
+  trows.push({cells:['عدد الوحدات', qty(Math.round(totUnits * 100) / 100)], px:22});
+  trows.push({cells:['إجمالي الفاتورة', cash(sale.total)], px:24});
+  if(num(sale.discount) > 0) trows.push({cells:['الخصم', '-' + cash(sale.discount)], px:22});
+  trows.push({cells:['المدفوع', cash(paidNow)], px:22});
+  if(isCredit) trows.push({cells:['المتبقي من الفاتورة', cash(invCredit)], px:24, bold:true});
   docGrid(doc, tcols, trows, 24);
-  doc.y += Math.round(4 * doc.s);
-  docCenter(doc, 'شكراً لتعاملكم معنا', 26, '600');
-  docCenter(doc, 'البيع لمن هم فوق 18 سنة', 22, '400');
-  if(slipFootLine()) docCenter(doc, slipFootLine(), 24, '400');
+
+  /* رصيد سابق + إجمالي الأجل — للحسابات الآجلة بس */
+  if(c && isCredit){
+    docRule(doc);
+    var arows = [];
+    arows.push({cells:['رصيد سابق', cash(balBefore)], px:24});
+    arows.push({cells:['إجمالي الأجل على العميل', cash(Math.round((balBefore + invCredit) * 100) / 100)], px:28, bold:true});
+    docGrid(doc, tcols, arows, 24);
+  } else if(c){
+    docRule(doc);
+    docGrid(doc, tcols, [{cells:['الحساب الحالي', cash(balNow)], px:24, bold:true}], 24);
+  }
+
+  /* الإجمالي النهائي بشكل بارز */
+  docRule(doc);
+  docCenter(doc, (isCredit ? 'الأجل بعد الفاتورة: ' : 'الإجمالي: ') + cash(isCredit ? balNow : sale.total), 30, '700');
+  docRule(doc);
+
+  docCenter(doc, 'شكراً لتعاملكم معنا', 24, '600');
+  docCenter(doc, 'البيع لمن هم فوق 18 سنة', 20, '400');
+  if(slipFootLine()) docCenter(doc, slipFootLine(), 22, '400');
   return cropDoc(doc);
+}
+function docRule(doc){
+  var ctx = doc.ctx;
+  doc.y += Math.round(3 * doc.s);
+  ctx.save();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = Math.max(1, Math.round(1.2 * doc.s));
+  ctx.setLineDash([Math.round(6 * doc.s), Math.round(4 * doc.s)]);
+  ctx.beginPath();
+  ctx.moveTo(doc.pad, doc.y);
+  ctx.lineTo(doc.w - doc.pad, doc.y);
+  ctx.stroke();
+  ctx.restore();
+  doc.y += Math.round(7 * doc.s);
 }
 function drawStatementReceipt(c){
   var sales = db.sales.filter(function(s){ return s.customerId === c.id; }).sort(function(a, b){ return a.at < b.at ? 1 : -1; });
@@ -6226,17 +6270,16 @@ document.addEventListener('click', function(ev){
     btSave(); render();
   }
   else if(act === 'pe-open'){
-    if(!amOwner()) return;
     var peSale = db.sales.filter(function(x){ return x.id === id; })[0];
-    if(peSale){ peOpen(peSale); render(); }
+    if(peSale && (amOwner() || saleIsMine(peSale))){ peOpen(peSale); ui.screen = 'paidit'; render(); }
   }
   else if(act === 'pe-close'){ ui.peId = null; ui.peDraft = null; render(); }
   else if(act === 'pe-line-del'){
-    if(!amOwner() || !ui.peDraft) return;
+    if(!peAllowed() || !ui.peDraft) return;
     ui.peDraft.lines.splice(parseInt(id, 10), 1); render();
   }
   else if(act === 'pe-add'){
-    if(!amOwner() || !ui.peDraft) return;
+    if(!peAllowed() || !ui.peDraft) return;
     var pap = db.products.filter(function(x){ return x.id === id; })[0];
     if(!pap) return;
     var ex = ui.peDraft.lines.filter(function(l){ return l.productId === pap.id && l.unit === 'single'; })[0];
@@ -6245,9 +6288,10 @@ document.addEventListener('click', function(ev){
     ui.peItemQ = ''; render();
   }
   else if(act === 'pe-save'){
-    if(!amOwner() || !ui.peDraft) return;
+    if(!ui.peDraft) return;
     var peS = db.sales.filter(function(x){ return x.id === id; })[0];
     if(!peS) return;
+    if(!amOwner() && !saleIsMine(peS)) return;
     var dr = ui.peDraft;
     var pdEl = document.getElementById('pe-amount');
     var peV = pdEl ? parseNum(pdEl.value) : dr.paid;
@@ -7118,7 +7162,7 @@ document.addEventListener('input', function(ev){
   if(act === 'store-query'){ ui.storeQuery = el.value; var pos = el.selectionStart; app.innerHTML = viewStore(); var again = app.querySelector('[data-act="store-query"]'); if(again){ again.focus(); again.setSelectionRange(pos,pos); } }
   else if(act === 'bt-query'){ ui.btQuery = el.value; }
   else if(act === 'pe-qty' || act === 'pe-price'){
-    if(!amOwner() || !ui.peDraft) return;
+    if(!peAllowed() || !ui.peDraft) return;
     var pl = ui.peDraft.lines[parseInt(el.getAttribute('data-id'), 10)];
     if(pl){ var nv2 = parseNum(el.value); if(act === 'pe-qty') pl.qty = nv2 > 0 ? nv2 : 0; else pl.price = nv2 >= 0 ? nv2 : 0; }
     var ptEl = document.getElementById('pe-total'); if(ptEl) ptEl.textContent = money(peDraftTotal());
