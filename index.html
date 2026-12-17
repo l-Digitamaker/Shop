@@ -918,14 +918,18 @@ function normalize(raw){
       var hasBase = p.base !== undefined && p.base !== null && p.base !== '';
       return {id:String(p.id), name:String(p.name), price:num(p.price), stock:stock,
         base: hasBase ? num(p.base) : stock, baseAt: String(p.baseAt || ''), updatedAt: num(p.updatedAt),
-        per: num(p.per), cartonPrice: num(p.cartonPrice), wsPrice: num(p.wsPrice), cost: num(p.cost)};
+        per: num(p.per), cartonPrice: num(p.cartonPrice), wsPrice: num(p.wsPrice), cost: num(p.cost),
+        actor: String(p.actor||''), rep: String(p.rep||'')};
     }),
     customers: raw.customers.map(function(c){ return {id:String(c.id), name:String(c.name), phone:String(c.phone||''), createdAt:String(c.createdAt||new Date().toISOString()), updatedAt:num(c.updatedAt),
       kind: String(c.kind || 'retail'), debtLimit: num(c.debtLimit), repUid: String(c.repUid || ''),
+      /* actor/rep بيتحفظوا زي ما هما: قواعد فايربيز بتقارنهم بالمستند المخزّن */
+      actor: String(c.actor||''), rep: String(c.rep||''),
       prices: normPrices(c.prices)}; }),
     sales: (Array.isArray(raw.sales)?raw.sales:[]).map(function(s){
       return {id:String(s.id), customerId:String(s.customerId), at:String(s.at), total:num(s.total), no:num(s.no), paid:num(s.paid),
         rep:String(s.rep||''), repUid:String(s.repUid||''), editedAt:String(s.editedAt||''), updatedAt:num(s.updatedAt), kind:String(s.kind||''),
+        gross:num(s.gross), discount:num(s.discount), actor:String(s.actor||''),
         retSale:String(s.retSale||''), retNo:num(s.retNo), refund:String(s.refund||''), note:String(s.note||''),
         repReceive:String(s.repReceive||''),
         lines:(Array.isArray(s.lines)?s.lines:[]).map(function(l){ return {productId:String(l.productId), name:String(l.name), qty:num(l.qty), price:num(l.price),
@@ -934,22 +938,23 @@ function normalize(raw){
     payments: (Array.isArray(raw.payments)?raw.payments:[]).map(function(p){
       return {id:String(p.id), customerId:String(p.customerId), at:String(p.at), amount:num(p.amount), saleId:p.saleId?String(p.saleId):null,
         method:(p.method === 'vf' || p.method === 'insta') ? p.method : 'cash',
-        rep:String(p.rep||''), repUid:String(p.repUid||''), updatedAt:num(p.updatedAt)};
+        rep:String(p.rep||''), repUid:String(p.repUid||''), updatedAt:num(p.updatedAt), actor:String(p.actor||'')};
     }),
     allocs: (Array.isArray(raw.allocs)?raw.allocs:[]).map(function(a){
       return {id:String(a.id), repUid:String(a.repUid||''), repName:String(a.repName||''), day:String(a.day||''),
         at:String(a.at||new Date().toISOString()), status:(a.status === 'handed' ? 'handed' : 'draft'), updatedAt:num(a.updatedAt),
+        actor:String(a.actor||''),
         settle:(a.settle && a.settle.at) ? {at:String(a.settle.at), cash:num(a.settle.cash), note:String(a.settle.note||'')} : null,
         lines:(Array.isArray(a.lines)?a.lines:[]).map(function(l){ return {productId:String(l.productId), qty:num(l.qty)}; })};
     }),
     moves: (Array.isArray(raw.moves)?raw.moves:[]).map(function(m){
       return {id:String(m.id), productId:String(m.productId), name:String(m.name||''), qty:num(m.qty), kind:String(m.kind||'adjust'),
         at:String(m.at||new Date().toISOString()), note:String(m.note||''), rep:String(m.rep||''), repUid:String(m.repUid||''),
-        ref:String(m.ref||''), updatedAt:num(m.updatedAt), cost:num(m.cost)};
+        ref:String(m.ref||''), updatedAt:num(m.updatedAt), cost:num(m.cost), actor:String(m.actor||'')};
     }),
     expenses: (Array.isArray(raw.expenses)?raw.expenses:[]).map(function(e){
       return {id:String(e.id), at:String(e.at||new Date().toISOString()), kind:String(e.kind||'other'), amount:num(e.amount),
-        note:String(e.note||''), rep:String(e.rep||''), repUid:String(e.repUid||''), updatedAt:num(e.updatedAt)};
+        note:String(e.note||''), rep:String(e.rep||''), repUid:String(e.repUid||''), updatedAt:num(e.updatedAt), actor:String(e.actor||'')};
     }),
     shop: {name: raw.shop && raw.shop.name ? String(raw.shop.name) : '', phone: raw.shop && raw.shop.phone ? String(raw.shop.phone) : '',
       sign: raw.shop && raw.shop.sign ? String(raw.shop.sign) : '', foot: raw.shop && raw.shop.foot ? String(raw.shop.foot) : '',
@@ -976,17 +981,27 @@ function bkLoad(){
   try{ var o = JSON.parse(window.localStorage.getItem(BK_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; }
 }
 function bkDays(){ return Object.keys(bkLoad()).sort().reverse(); }
+/* مفتاح النسخة ممكن يكون «2026-12-17» أو «2026-12-17 · قبل الاسترجاع» — بناخد التاريخ بس */
+function bkDateOf(k){
+  var m = String(k || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(m) ? m : '';
+}
+function bkNewestDate(){
+  var ks = bkDays().filter(function(k){ return bkDateOf(k); });
+  return ks.length ? bkDateOf(ks[0]) : '';
+}
 /* نسخة أوتوماتيك مرة في اليوم (أول مرة البرنامج يتفتح أو يتحفظ فيه حاجة)، وبنسيب آخر 7 أيام */
 function dailyBackup(force, label){
   if(!storageOK) return false;
   try{
-    var day = (label || dayKey(new Date().toISOString()));
-    if(!force && _bkDay === day) return false;
+    var day = dayKey(new Date().toISOString());
+    var key = label ? (day + ' · ' + label) : day;
+    if(!force && _bkDay === key) return false;
     var all = bkLoad();
-    _bkDay = day;
-    if(all[day] && !force) return false;
+    _bkDay = key;
+    if(all[key] && !force) return false;
     if(!db.products.length && !db.customers.length && !db.sales.length) return false;
-    all[day] = JSON.stringify(db);
+    all[key] = JSON.stringify(db);
     var keys = Object.keys(all).sort();
     while(keys.length > 8){ delete all[keys.shift()]; }
     for(;;){
@@ -4173,14 +4188,13 @@ function viewHome(){
   var out = '<div class="homewrap">';
   /* آخر نسخة احتياطية: تذكير هادي، وتحذير لو عدّى أسبوع */
   (function(){
-    var ds = bkDays();
-    if(!ds.length){
+    var last = bkNewestDate();
+    if(!last){
       out += '<div class="banner bad" style="display:flex;align-items:center;gap:8px;justify-content:space-between">' +
         '<span><b>مفيش نسخة احتياطية لسه</b><br>اعمل واحدة من الملخص ← نسخة احتياطية</span>' +
         '<button class="ghost" data-screen="summary" style="flex-shrink:0">اعملها</button></div>';
       return;
     }
-    var last = ds[0];
     var todayK = dayKey(new Date().toISOString());
     var gapDays = Math.round((Date.parse(todayK) - Date.parse(last)) / 86400000);
     if(gapDays >= 7){
@@ -4967,8 +4981,9 @@ function viewSummary(){
     out += '<div>';
     bks.forEach(function(d){
       var kb = Math.max(1, Math.round(String(bkAll[d]).length / 1024));
-      var isPre = d.indexOf('قبل') === 0;
-      out += '<div class="line"><span class="m"><span class="t">' + (d === todayKey() ? 'النهاردة' : (isPre ? esc(d) : esc(dayLabel(d)))) + '</span><span class="d">' + qty(kb) + ' ك.ب</span></span>' +
+      var dDate = bkDateOf(d), dTag = d.length > 10 ? String(d).slice(13) : '';
+      var dLabel = dDate ? (dDate === todayKey() ? 'النهاردة' : dayLabel(dDate)) : String(d);
+      out += '<div class="line"><span class="m"><span class="t">' + esc(dLabel + (dTag ? ' · ' + dTag : '')) + '</span><span class="d">' + qty(kb) + ' ك.ب</span></span>' +
         '<span class="v"><button class="secondary" data-act="bk-dl" data-id="' + esc(d) + '">تنزيل</button>' +
         (amOwner() ? ' <button class="ghost" data-act="bk-restore" data-id="' + esc(d) + '">استرجاع</button>' : '') + '</span></div>';
       if(ui.bkConfirm === d) out += '<div class="panel"><p class="note">هترجّع كل البيانات زي ما كانت في النسخة دي وأي حاجة اتسجلت بعدها هتتشال. البرنامج هياخد نسخة من الوضع الحالي الأول عشان تقدر ترجع.</p>' +
