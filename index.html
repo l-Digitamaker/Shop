@@ -4056,10 +4056,16 @@ function waStatementText(c){
     (slipFootLine() ? '\n' + slipFootLine() : '');
 }
 function lineDefaultPrice(p, c, unit){
+  /* الترتيب: ١) سعر خاص للعميل على الصنف بالوحدة  ٢) عميل جملة → سعر الجملة
+     ٣) سعر الكرتونة للكرتونة  ٤) سعر التجزئة */
   var cp = custPriceFor(p, c, unit);
   if(cp > 0) return cp;
+  var per = cartonOf(p);
+  var wsP = wsPriceOf(p);
+  if(isWholesaleCustomer(c) && wsP > 0){
+    return unit === 'carton' ? Math.round(wsP * per * 100) / 100 : wsP;
+  }
   if(unit === 'carton'){
-    var per = cartonOf(p);
     return cartonPriceOf(p) > 0 ? cartonPriceOf(p) : Math.round(num(p.price) * per * 100) / 100;
   }
   return num(p.price);
