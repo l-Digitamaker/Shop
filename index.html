@@ -1074,7 +1074,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v74';
+var APP_BUILD = 'v75';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1552,6 +1552,8 @@ function renderBanner(){
 
 var PP_KEY = 'shop-printpending-v1';
 function ppSet(id){
+  /* رسالة طابعة قديمة ماتتنقلش لفاتورة جديدة */
+  if((id || null) !== (ui.printPending || null)){ bt.status = ''; bt.ok = false; }
   ui.printPending = id || null;
   try{ if(id) window.localStorage.setItem(PP_KEY, id); else window.localStorage.removeItem(PP_KEY); }catch(e){}
 }
@@ -1571,7 +1573,7 @@ function ppCard(sale){
     out += '<p class="note" style="margin:0 0 10px">رصيد الأجل عند ' + esc(c.name) + ' بقى <b>' + money(Math.max(0, balance(c.id))) + '</b>' +
       (limitOf(c) > 0 ? ' · حد الأجل ' + money(limitOf(c)) + (Math.max(0, balance(c.id)) > limitOf(c) ? ' — <b style="color:#8d1f1f">فوق الحد</b>' : '') : '') + '</p>';
   }
-  out += '<p class="note" style="font-size:15px;font-weight:700;color:var(--ink)">' + (sent ? 'اتبعتت للطابعة. الورقة طلعت؟' : 'لازم تتأكد إن الفاتورة اتطبعت قبل ما تكتب فاتورة جديدة.') + '</p>';
+  out += '<p class="note" style="font-size:14px">' + (sent ? 'اتبعتت للطابعة. لو الورقة ما طلعتش جرّب «اطبع تاني بلوتوث».' : 'لو حبيت تطبعها دلوقتي دوس «اطبع بلوتوث» — أو كمّل عادي واطبعها بعدين من «بحث الفواتير».') + '</p>';
   if(bt.status) out += '<p class="btstate' + (bt.ok ? '' : ' bad') + '">' + esc(bt.status) + '</p>';
   out += '<div class="actions">' +
     '<button class="primary" data-act="pend-confirm">أيوه طلعت، فاتورة جديدة</button></div>';
@@ -1581,7 +1583,8 @@ function ppCard(sale){
     (btSupported() ? '<button class="secondary" data-act="pend-print"' + (bt.busy ? ' disabled' : '') + '>' + (sent ? 'اطبع تاني بلوتوث' : 'اطبع بلوتوث') + '</button>' : '') +
     '</div>';
   out += '<p class="note">الورق: <b>' + paperLabel() + '</b> · تغييره من «إدارة ← إعدادات ← الطابعة».</p>';
-  out += '<div class="actions"><button class="ghost" data-act="pend-print-normal" data-id="' + sale.id + '">شوف الفاتورة</button></div>';
+  out += '<div class="actions"><button class="secondary" data-act="pe-open" data-id="' + sale.id + '">تعديل الفاتورة</button>' +
+    '<button class="ghost" data-act="pend-print-normal" data-id="' + sale.id + '">شوف الفاتورة</button></div>';
   out += '<div class="actions"><button class="ghost" data-act="pend-skip">مش هطبع الفاتورة دي</button></div></div>';
   return out;
 }
@@ -7022,6 +7025,7 @@ document.addEventListener('click', function(ev){
                  saleId:sale.id, no:sale.no, units:doneUnits};
       saveDB(); render();
       /* الفاتورة مش بتتقفل غير بتأكيد الطباعة أو تخطيها، وبعدها بس تبدأ فاتورة جديدة */
+      bt.status = ''; bt.ok = false; bt.ms = 0; bt.chunks = 0;
       ppSet(sale.id); ui.printState = 'idle'; ui.done = null; render();
       /* الطباعة التلقائية بالبلوتوث لما تكون فيه طابعة محفوظة،
          وزرار «طباعة» لو مفيش بلوتوث بيطبع من قايمة الموبايل */
