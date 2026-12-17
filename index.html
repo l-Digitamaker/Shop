@@ -542,7 +542,7 @@ table tbody td,table thead th{border-color:#c9d6cf}
 
 /* ===== شكل «فاتورة جديدة»: خانات بعنوان فوقها + جدول أصناف ===== */
 .frow2{display:grid;grid-template-columns:minmax(0,65fr) minmax(0,34fr);gap:8px;align-items:end}
-.frow3{display:grid;grid-template-columns:minmax(0,42fr) minmax(0,28fr) minmax(0,30fr);gap:8px;align-items:end}
+.frow3{display:grid;grid-template-columns:minmax(0,40fr) minmax(0,28fr) minmax(0,32fr);gap:8px;align-items:end}
 .frow3.addrow{grid-template-columns:minmax(0,37fr) minmax(0,37fr) minmax(0,24fr)}
 .lf{display:block;min-width:0}
 .lf>span{display:block;font-size:12px;font-weight:700;color:#2f6b4f;margin:0 2px 4px;text-align:right}
@@ -853,6 +853,42 @@ footer{font-size:calc(11.5px * var(--fs))}
   font-size:calc(14px * var(--fs));font-weight:800}
 .fsbtn{background:var(--green-2);color:#fff}
 .fsbtn2{background:var(--raised);color:var(--green);border:1px solid var(--hair)}
+</style>
+<style id="fix67">
+/* ===== v67: إصلاحات العرض على الموبايل ===== */
+/* ١) خانة تاريخ الفاتورة ما تتقصّش */
+.frow3>.lf:last-child input{font-size:calc(12.5px * var(--fs));padding:11px 4px;text-align:center;
+  direction:ltr;letter-spacing:.2px;font-variant-numeric:tabular-nums}
+/* ٢) أسماء العملاء سطرين بدل ما تتقص من آخرها */
+.custrow .name,.cpop .row .name,.colrow .cname{white-space:normal;overflow:hidden;display:-webkit-box;
+  -webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.3;text-overflow:clip}
+/* ٣) زرار البيت العائم أصغر وفي الركن، وبيختفي وقت التمرير */
+#homefab{width:40px;height:40px;bottom:14px;left:10px;transition:opacity .18s ease,transform .18s ease}
+#homefab svg{width:21px;height:21px}
+#homefab.fabhide{opacity:0;transform:translateY(14px);pointer-events:none}
+body.hassalebar #homefab{bottom:124px}
+.fabpad{height:74px}
+/* ٤) سطر الخصم في شريط الإجمالي */
+.totbar{grid-template-columns:minmax(0,34fr) minmax(0,24fr) minmax(0,42fr)}
+/* ٥) تحصيل النهاردة: الاسم والمبلغ فوق، والأزرار تحت */
+.colrow{display:block}
+.colrow .crow-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.colrow .cname{flex:1 1 auto;min-width:0}
+.colrow .cbal{flex:0 0 auto;font-size:15px;white-space:nowrap}
+.colrow .cbtns{display:flex;gap:8px;margin-top:8px}
+.colrow .cbtn{flex:1 1 0;min-height:38px;padding:0 8px}
+.tblhead.colc{grid-template-columns:minmax(0,1fr) auto}
+/* الرقم ووحدته ما يتفصلوش على سطرين */
+.custbal b{white-space:nowrap}
+/* ٦) جدول الأصناف: عمود الاجمالي ما يتكسرش على سطرين، والجدول ما يطلعش بره الشاشة */
+table.linestbl .c-n{width:5%;padding:6px 1px}
+table.linestbl .c-qty{width:27%}
+table.linestbl .c-price{width:12%}
+table.linestbl .c-tot{width:17%;white-space:nowrap;font-size:11px;padding:6px 1px}
+table.linestbl .c-x{width:7%;padding:6px 1px}
+table.linestbl .c-x .sl-x{width:20px;height:22px}
+table.linestbl .step button{width:28px;height:30px;font-size:15px}
+table.linestbl .qtyin{width:26px}
 </style>
 </head>
 <body>
@@ -3857,6 +3893,20 @@ function placeOpenPops(){
 }
 window.addEventListener('resize', placeOpenPops);
 window.addEventListener('scroll', placeOpenPops, true);
+/* زر البيت العائم بيختفي وقت التمرير عشان ما يغطيش الأرقام والأزرار تحته */
+(function(){
+  var fabT = 0;
+  function fabShow(){
+    var f = document.getElementById('homefab');
+    if(f) f.classList.remove('fabhide');
+  }
+  window.addEventListener('scroll', function(){
+    var f = document.getElementById('homefab');
+    if(f && !f.hidden) f.classList.add('fabhide');
+    clearTimeout(fabT);
+    fabT = setTimeout(fabShow, 480);
+  }, {passive:true, capture:true});
+})();
 if(window.visualViewport){
   window.visualViewport.addEventListener('resize', placeOpenPops);
   window.visualViewport.addEventListener('scroll', placeOpenPops);
@@ -4121,7 +4171,7 @@ function saleCustBalText(c, sum, paidNow){
   var tail = 'الرصيد السابق على ' + esc(c.name) + ': <b>' + money(prev) + '</b>';
   /* «هيبقى بعدها» بنقولها بس لما يكون في جزء آجل فعلاً — لو الفاتورة مدفوعة كاملة الرقم مش هيتغير */
   if(num(paidNow) < num(sum) - 0.004) tail += ' · هيبقى بعدها: <b>' + money(after) + '</b>';
-  return tail + (limitOf(c) > 0 ? ' · حد الأجل ' + money(limitOf(c)) : '');
+  return tail + (limitOf(c) > 0 ? ' · حد الأجل <span class="nw" style="white-space:nowrap">' + money(limitOf(c)) + '</span>' : '');
 }
 /* سطر رصيد العميل جوه نافذة الدفع: بيتحدث مع كل رقم بيتكتب في الخانات */
 function pdCustInfo(c, creditAmt){
@@ -4324,7 +4374,7 @@ function viewCollect(){
     out += '<p class="empty">مفيش حد عليه فلوس دلوقتي. تمام.</p>';
   } else {
     out += '<div class="colsum" style="margin-bottom:8px"><span>إجمالي المستحق · ' + qty(rows.length) + ' عميل</span><b>' + money(Math.round(total*100)/100) + '</b></div>';
-    out += '<div class="tblhead cust" style="margin-top:0"><span></span><span>اسم العميل</span><span>عليه</span></div>';
+    out += '<div class="tblhead colc" style="margin-top:0"><span>اسم العميل</span><span>عليه</span></div>';
     rows.forEach(function(r){
       var meta = [];
       if(r.days !== null) meta.push('أقدم فاتورة عليها ' + qty(r.days) + ' يوم');
@@ -4332,10 +4382,11 @@ function viewCollect(){
       else meta.push('ما دفعش ولا مرة');
       var phone = String(r.c.phone || '').replace(/[^0-9]/g, '');
       var wa = phone ? ('https://wa.me/' + waPhone(r.c.phone) + '?text=' + encodeURIComponent('مساء الخير ' + (r.c.name || '') + '، تذكير بحساب المحل: ' + money(r.bal) + '. شكراً ليك.')) : '';
-      out += '<div class="colrow"><div>' +
-        '<div class="cname">' + esc(r.c.name) + '</div>' +
-        '<div class="cmeta">' + meta.join(' · ') + '</div></div>' +
-        '<div class="cright"><span class="cbal">' + money(r.bal) + '</span>' +
+      out += '<div class="colrow">' +
+        '<div class="crow-top"><div class="cname">' + esc(r.c.name) + '</div>' +
+        '<span class="cbal">' + money(r.bal) + '</span></div>' +
+        '<div class="cmeta">' + meta.join(' · ') + '</div>' +
+        '<div class="cbtns">' +
         (phone ? '<a class="cbtn" href="tel:' + esc(r.c.phone) + '">اتصال</a>' : '') +
         (wa ? '<a class="cbtn wa" href="' + esc(wa) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
         '</div></div>';
