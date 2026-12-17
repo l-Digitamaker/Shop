@@ -265,11 +265,14 @@
     if(!S.on || !S.shopId || !rec || !rec.id) return;
     var copy = JSON.parse(JSON.stringify(rec));
     copy.updatedAt = num(copy.updatedAt) || nowMs();
-    if(!copy.actor && S.user) copy.actor = S.user.uid;
-    if(!copy.rep && (col === 'sales' || col === 'payments' || col === 'moves' || col === 'customers')){
-      copy.rep = (S.member && S.member.name) || '';
-    }
     var loc = findRec(col, rec.id);
+    /* actor/rep ملك المستند اللي اتعمل أول مرة: لو موجودين عندنا من قبل بنسيبهم،
+       ومش بنكتبهم من جديد إلا لو المستند جديد فعلًا — عشان قواعد فايربيز
+       (request.resource.data.actor == resource.data.actor) متترفضش */
+    if(!copy.actor) copy.actor = (loc && loc.actor) || (S.user ? S.user.uid : '');
+    if(!copy.rep && (col === 'sales' || col === 'payments' || col === 'moves' || col === 'customers')){
+      copy.rep = (loc && loc.rep) || (S.member && S.member.name) || '';
+    }
     if(loc) loc.updatedAt = copy.updatedAt;
     var lkey = col + ':' + String(rec.id);
     localPending[lkey] = 1; S.pending = S.pendingCount(); r();
