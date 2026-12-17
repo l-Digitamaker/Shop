@@ -4498,7 +4498,7 @@ function viewSale(){
   var qp = quickProducts(6);
   if(qp.length){
     out += '<div class="quick">' + qp.map(function(p){
-      return '<button class="qbtn" data-act="pick-item" data-id="' + p.id + '" title="' + esc(stockInUnit(p)) + '">' + esc(p.name) + '</button>';
+      return '<button class="qbtn" data-act="quick-add" data-id="' + p.id + '" title="' + esc(stockInUnit(p)) + '">' + esc(p.name) + '</button>';
     }).join('') + '</div>';
   }
 
@@ -6593,30 +6593,52 @@ document.addEventListener('click', function(ev){
     }
     if(!prod2){ alertBox('اختار الصنف من القايمة الأول، وبعدين دوس «اضف».'); return; }
     if(saleCap(prod2) <= 0){ alertBox('«' + prod2.name + '» مخزونه خلص.'); return; }
-    ui.cart[prod2.id] = (ui.cart[prod2.id] || 0) + qtyAdd;
+    var capAdd = saleCap(prod2), uAdd = unitOfProduct(prod2);
+    var maxAdd = uAdd === 'carton' ? (capAdd / cartonOf(prod2)) : capAdd;
+    var curAdd = ui.cart[prod2.id] || 0;
+    if(curAdd >= maxAdd){
+      alertBox(repHasAlloc() ? ('معاك من «' + prod2.name + '» ' + fmtQ(saleCap(prod2)) + ' خرطوشة بس.') : ('مفيش أكتر من كده في المخزن: «' + prod2.name + '» باقي ' + stockInUnit(prod2) + '.'));
+      return;
+    }
+    var addN = Math.min(qtyAdd, Math.max(0, Math.round((maxAdd - curAdd) * 100) / 100));
+    ui.cart[prod2.id] = Math.round((curAdd + addN) * 100) / 100;
     ui.saleQuery = ''; ui.pickedProduct = null; ui.focusProduct = null;
     render();
   }
   else if(act === 'pick-item'){
+    /* اختيار صنف من البحث بيملأ خانة الصنف والسعر بس — الفاتورة ما تتغيرش غير بـ«اضف» */
     ui.done = null;
     var ip = db.products.filter(function(x){ return x.id === id; })[0];
     if(!ip) return;
+    closeItemPop(false);
     ui.pickedProduct = ip.id;
     ui.saleQuery = ip.name;
-    if(saleCap(ip) <= 0){ alertBox(repHasAlloc() ? ('«' + ip.name + '» خلص من اللي معاك.' ) : ('«' + ip.name + '» مخزونه خلص.')); return; }
-    var curN = ui.cart[ip.id] || 0;
-    var uNow = unitOfProduct(ip);
-    var capNow = saleCap(ip);
-    var maxNow = uNow === 'carton' ? (capNow / cartonOf(ip)) : capNow;
+    if(saleCap(ip) <= 0) alertBox(repHasAlloc() ? ('«' + ip.name + '» خلص من اللي معاك.') : ('«' + ip.name + '» مخزونه خلص.'));
+    render();
+    var qi = document.getElementById('add-qty');
+    if(qi && !qi.value) qi.value = '1';
+  }
+  else if(act === 'quick-add'){
+    /* الشرائح السريعة: بضغطة واحدة بتضيف خرطوشة */
+    ui.done = null;
+    var qp = db.products.filter(function(x){ return x.id === id; })[0];
+    if(!qp) return;
+    ui.pickedProduct = qp.id;
+    ui.saleQuery = qp.name;
+    if(saleCap(qp) <= 0){ alertBox(repHasAlloc() ? ('«' + qp.name + '» خلص من اللي معاك.' ) : ('«' + qp.name + '» مخزونه خلص.')); return; }
+    var curN = ui.cart[qp.id] || 0;
+    var uNow = unitOfProduct(qp);
+    var capNow = saleCap(qp);
+    var maxNow = uNow === 'carton' ? (capNow / cartonOf(qp)) : capNow;
     if(curN >= maxNow){
-      alertBox(repHasAlloc() ? ('معاك من «' + ip.name + '» ' + fmtQ(saleCap(ip)) + ' خرطوشة بس.') : ('مفيش أكتر من كده في المخزن: «' + ip.name + '» باقي ' + stockInUnit(ip) + '.'));
+      alertBox(repHasAlloc() ? ('معاك من «' + qp.name + '» ' + fmtQ(saleCap(qp)) + ' خرطوشة بس.') : ('مفيش أكتر من كده في المخزن: «' + qp.name + '» باقي ' + stockInUnit(qp) + '.'));
       return;
     }
     if(!curN){
-      ui.cart[ip.id] = 1;
-      ui.cartPrice[ip.id] = lineDefaultPrice(ip, saleCustomerObj(), uNow);
+      ui.cart[qp.id] = 1;
+      ui.cartPrice[qp.id] = lineDefaultPrice(qp, saleCustomerObj(), uNow);
     } else {
-      ui.cart[ip.id] = Math.min(maxNow, Math.round((curN + 1) * 100) / 100);
+      ui.cart[qp.id] = Math.min(maxNow, Math.round((curN + 1) * 100) / 100);
     }
     closeItemPop(true);
     render();
@@ -7027,7 +7049,7 @@ document.addEventListener('input', function(ev){
   else if(act === 'pe-search'){ ui.peQuery = el.value; var pep = el.selectionStart; app.innerHTML = viewPaidEdit(); var pea = app.querySelector('[data-act="pe-search"]'); if(pea){ pea.focus(); pea.setSelectionRange(pep,pep); } }
   else if(act === 'cp-search'){ ui.cpQuery = el.value; var cpp = el.selectionStart; app.innerHTML = viewCustomers(); var cpa = app.querySelector('[data-act="cp-search"]'); if(cpa){ cpa.focus(); cpa.setSelectionRange(cpp,cpp); } }
   else if(act === 'customer-query'){ ui.customerQuery = el.value; var p2 = el.selectionStart; app.innerHTML = viewCustomers(); var a2 = app.querySelector('[data-act="customer-query"]'); if(a2){ a2.focus(); a2.setSelectionRange(p2,p2); } }
-  else if(act === 'item-query'){ ui.saleQuery = el.value; fillItemPop(); }
+  else if(act === 'item-query'){ ui.saleQuery = el.value; ui.pickedProduct = null; fillItemPop(); }
   else if(act === 'sale-disc'){
     var dv = parseNum(el.value);
     var gv = cartGross();
@@ -7132,7 +7154,8 @@ document.addEventListener('click', function(ev){
     if(sp && !sp.hidden){ ui.sortOpen = false; sp.hidden = true; }
   }
   if(t.closest('#cpop') || t.closest('[data-act="cust-query"]') || t.closest('[data-act="change-customer"]')){ closeItemPop(true); return; }
-  if(t.closest('#ipop') || t.closest('[data-act="item-query"]')){ closeCustPop(true); return; }
+  var tAct = t.getAttribute && t.getAttribute('data-act');
+  if(t.closest('#ipop') || t.closest('[data-act="item-query"]') || tAct === 'pick-item' || tAct === 'quick-add' || tAct === 'pick-customer'){ closeCustPop(true); return; }
   closeCustPop(true); closeItemPop(true);
 });
 
