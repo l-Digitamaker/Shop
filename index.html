@@ -859,6 +859,8 @@ footer{font-size:calc(11.5px * var(--fs))}
 /* ١) خانة تاريخ الفاتورة ما تتقصّش */
 .frow3>.lf:last-child input,.frow2b>.lf:last-child input{font-size:calc(12.5px * var(--fs));padding:11px 4px;text-align:center;
   direction:ltr;letter-spacing:.2px;font-variant-numeric:tabular-nums}
+/* وقت ما قايمة الأصناف مفتوحة: نخفي صف الكمية/السعر/اضف والشرائح عشان القايمة ما تغطيهاش */
+body.ipop-open .frow3.addrow,body.ipop-open .quick{visibility:hidden}
 /* صف العميل والتاريخ بعد شيل زرار النوع */
 .frow2b{display:grid;grid-template-columns:minmax(0,66fr) minmax(0,34fr);gap:8px;align-items:end}
 .cfld{display:flex;align-items:center;gap:6px}
@@ -1598,6 +1600,7 @@ function panelKey(){
           ui.cpFor || '', ui.cpProduct || ''].join('|');
 }
 function render(){
+  if(document.body && document.body.classList) document.body.classList.remove('ipop-open');
   if(window.SYNC && window.SYNC.gate){
     var g = window.SYNC.gate();
     if(g !== null){ app.innerHTML = g; window.scrollTo(0,0); _lastScreen = ui.screen; _lastPanel = ''; return; }
@@ -1691,6 +1694,8 @@ function render(){
   var pdb = document.getElementById('printdoc');
   if(pdb && pdb.getAttribute('data-kind') === 'test' && ui.screen !== 'printer') printDocEmpty();
   paintPreview();
+  trackNav();
+  trackOverlay();
 }
 
 /* =========================================================================
@@ -2180,6 +2185,10 @@ function viewPrinter(){
     '<div class="tools" style="margin:0 0 8px"><div class="chips">' +
       chip('bt-text', '1', 'نص (أسرع)', btTextOn()) +
       chip('bt-text', '0', 'صورة (المضمونة)', !btTextOn()) +
+      chip('bt-rtl', '1', 'اعكس العربي', btTextRtl()) +
+      chip('bt-rtl', '0', 'سيب العربي', !btTextRtl()) +
+      chip('bt-cp', '22', 'كود 22', btTextCodePage() === 22) +
+      chip('bt-cp', '23', 'كود 23', btTextCodePage() === 23) +
     '</div></div>' +
     '<div class="actions"><button class="secondary" data-act="bt-text-test">اطبع سطر تجربة نصي</button></div>' +
     '<p class="note">سطر التجربة بيطبع نفس الجملة بثلاث كودات بيج (22 / 23 / 25). لو واحدة منهم طلعت عربي مظبوط، صوّرها وابعتلي الصورة وأنا أثبّت الكود الصح.</p></div>';
@@ -3866,7 +3875,6 @@ function saleIsWs(){
 /* القايمة المنسدلة بتتفتح تحت الخانة اللي بتكتب فيها بالظبط، وبتملأ اللي فاضي فوق الكيبورد */
 function placePop(pop, input){
   if(!pop || !input) return;
-  var r = input.getBoundingClientRect();
   var vv = window.visualViewport;
   var vh = (vv && vv.height) ? vv.height : window.innerHeight;
   var vw = (vv && vv.width) ? vv.width : window.innerWidth;
@@ -3877,29 +3885,71 @@ function placePop(pop, input){
   var offL = (vv && vv.offsetLeft) ? vv.offsetLeft : 0;
   /* القايمة بعرض الشاشة تقريباً دايماً — مش بعرض الخانة اللي هي ضيقة */
   var w = Math.max(220, vw - edge * 2);
-  var top = r.bottom + gap;
-  var below = vh - top - edge;
-  var above = r.top - gap - edge;
-  var useAbove = below < 210 && above > below;
-  var maxH;
-  if(useAbove){
-    /* بنفتح فوق الخانة: الطول ميتعدّاش المساحة اللي فوقها فعلاً، وإلا الرأس بيتقص */
-    maxH = Math.max(120, Math.min(above, 380));
-    top = r.top - gap - maxH;
-    if(top < edge){ top = edge; maxH = Math.max(90, r.top - gap - edge); }
-  } else {
-    maxH = Math.max(120, Math.min(below, 380));
-  }
+  var r = input.getBoundingClientRect();
+  var below = vh - (r.bottom + gap) - edge;   /* المساحة تحت الخانة لحد الكيبورد */
+  var above = r.top - gap - edge;             /* المساحة فوق الخانة */
+  /* القايمة بتفتح تحت الخانة وملزوقة فيها. لو الكيبورد سايب مساحة أقل من صف،
+     بنفتحها فوقها برضه ملزوقة (من غير ما تطفو في النص) */
+  var useAbove = below < 110 && above > below;
   pop.style.position = 'fixed';
   pop.style.left = (edge + offL) + 'px';
   pop.style.width = w + 'px';
   pop.style.right = 'auto';
-  pop.style.top = Math.round(top + offT) + 'px';
-  pop.style.maxHeight = Math.round(maxH) + 'px';
+  if(useAbove){
+    pop.style.top = 'auto';
+    pop.style.bottom = Math.round(window.innerHeight - r.top - offT + gap) + 'px';
+    pop.style.maxHeight = Math.round(Math.max(96, Math.min(above, 300))) + 'px';
+  } else {
+    pop.style.bottom = 'auto';
+    pop.style.top = Math.round(r.bottom + gap + offT) + 'px';
+    pop.style.maxHeight = Math.round(Math.max(96, Math.min(below, 400))) + 'px';
+  }
   pop.style.overflowY = 'auto';
   pop.style.overflowX = 'hidden';
   pop.style.webkitOverflowScrolling = 'touch';
 }
+/* ===== زر الرجوع بتاع الموبايل: يرجع خطوة في البرنامج مش يخرج منه ===== */
+var _navInit = false, _navScreen = '', _ovPushed = false, _ignorePop = false;
+function hasOverlay(){
+  if(document.querySelector('.modal-wrap')) return true;
+  var ip = document.getElementById('ipop'), cp = document.getElementById('cpop');
+  if(ip && !ip.hidden) return true;
+  if(cp && !cp.hidden) return true;
+  return false;
+}
+function closeTopOverlay(){
+  var did = false;
+  var ip = document.getElementById('ipop'); if(ip && !ip.hidden){ closeItemPop(false); did = true; }
+  var cp = document.getElementById('cpop'); if(cp && !cp.hidden){ closeCustPop(false); did = true; }
+  if(ui.payDlg){ ui.payDlg = false; did = true; }
+  if(ui.creatingCustomer){ ui.creatingCustomer = false; did = true; }
+  if(ui.openCustomer){ ui.openCustomer = null; did = true; }
+  if(ui.sortOpen){ ui.sortOpen = false; did = true; }
+  if(ui.supply){ ui.supply = null; did = true; }
+  if(ui.assignId){ ui.assignId = null; did = true; }
+  if(ui.cpProduct || ui.cpFor){ ui.cpProduct = null; ui.cpFor = null; did = true; }
+  if(ui.impDraft){ ui.impDraft = null; did = true; }
+  _ovPushed = false;
+  if(did) render();
+  return did;
+}
+function trackNav(){
+  if(!_navInit){ _navInit = true; _navScreen = ui.screen; try{ history.replaceState({app:1, scr:ui.screen}, ''); }catch(e){} return; }
+  if(ui.screen !== _navScreen){ _navScreen = ui.screen; try{ history.pushState({app:1, scr:ui.screen}, ''); }catch(e){} }
+}
+function trackOverlay(){
+  var ov = hasOverlay();
+  if(ov && !_ovPushed){ _ovPushed = true; try{ history.pushState({app:1, scr:ui.screen, ov:1}, ''); }catch(e){} }
+  else if(!ov && _ovPushed){ _ovPushed = false; _ignorePop = true; try{ history.back(); }catch(e){} }
+}
+window.addEventListener('popstate', function(ev){
+  if(_ignorePop){ _ignorePop = false; return; }
+  if(closeTopOverlay()) return;
+  var st = ev.state || {};
+  if(st.scr && st.scr !== ui.screen){ ui.screen = st.scr; _navScreen = st.scr; ui.done = null; render(); return; }
+  if(!st.scr && ui.screen !== 'home'){ ui.screen = 'home'; _navScreen = 'home'; ui.done = null; render(); return; }
+  /* إحنا في الرئيسية ومفيش خطوة ورا: سيب المتصفح/النظام يقفل البرنامج */
+});
 function placeOpenPops(){
   var c = document.getElementById('cpop');
   if(c && !c.hidden) placePop(c, document.querySelector('[data-act="cust-query"]'));
@@ -3944,6 +3994,7 @@ function fillCustPop(){
   }
   pop.hidden = false;
   placePop(pop, document.querySelector('[data-act="cust-query"]'));
+  trackOverlay();
 }
 function closeCustPop(clearQuery){
   var pop = document.getElementById('cpop');
@@ -4137,10 +4188,13 @@ function fillItemPop(){
     }).join('');
   }
   pop.hidden = false;
+  document.body.classList.add('ipop-open');
   placePop(pop, document.querySelector('[data-act="item-query"]'));
+  trackOverlay();
 }
 function closeItemPop(clearQuery){
   var pop = document.getElementById('ipop');
+  document.body.classList.remove('ipop-open');
   if(pop){ pop.hidden = true; pop.innerHTML = ''; }
   if(clearQuery){
     ui.saleQuery = '';
@@ -4281,6 +4335,25 @@ function viewHome(){
       '<span><b>تم</b> · فاتورة #' + qty(ui.done.no) + ' · ' + money(ui.done.total) + '</span>' +
       '<button class="ghost" data-act="open-invoice" data-id="' + ui.done.saleId + '">طباعة</button></div>';
   }
+  if(!amOwner()){
+    /* المندوب: صفحة قصيرة فيها اللي بيعمله على الكاونتر بس */
+    out += '<div class="homegrp">' +
+      homeBtn('فاتورة جديدة', IC.sale, 'data-screen="sale"') +
+      homeBtn('بحث الفواتير', IC.search, 'data-screen="reports"') +
+      homeBtn('بحث الأصناف', IC.search, 'data-screen="store"') +
+    '</div><div class="homesep"></div>';
+    out += '<div class="homegrp">' +
+      homeBtn('العملاء', IC.people, 'data-screen="customers"') +
+      homeBtn('تحصيل النهاردة', IC.coin, 'data-screen="collect"') +
+      homeBtn('بضاعتي', IC.truck, 'data-screen="mine"') +
+    '</div><div class="homesep"></div>';
+    out += '<div class="homegrp">' +
+      homeBtn('إعدادات الطابعة', IC.print, 'data-screen="printer"') +
+      homeBtn('الإعدادات', IC.gear, 'data-screen="settings"') +
+    '</div>';
+    out += '<p class="note" style="margin:12px 2px 0">لو محتاج حاجة تانية كلم صاحب المحل.</p>';
+    return out + '</div>';
+  }
   out += '<div class="homegrp">' +
     homeBtn('فاتورة جديدة', IC.sale, 'data-screen="sale"') +
     homeBtn('بحث الفواتير', IC.search, 'data-screen="reports"') +
@@ -4298,22 +4371,14 @@ function viewHome(){
     homeBtn('إعدادات الطابعة', IC.print, 'data-screen="printer"') +
     homeBtn('الإعدادات', IC.gear, 'data-screen="settings"') +
   '</div><div class="homesep"></div>';
-  if(amOwner()){
-    out += '<div class="homegrp">' +
-      homeBtn('تقفيل اليوم', IC.check, 'data-act="open-summary"') +
-      homeBtn('مصروفات', IC.coin, 'data-screen="expenses"') +
-      homeBtn('تقرير مبيعات العملاء', IC.report, 'data-screen="custreport"') +
-      homeBtn('المناديب والتوريد', IC.users, 'data-screen="team"') +
-      homeBtn('إدارة', IC.gear, 'data-screen="manage"') +
-      homeBtn('سجل التغييرات', IC.clock, 'data-screen="changelog"') +
-    '</div>';
-  } else {
-    out += '<div class="homegrp">' +
-      homeBtn('معايا والتوريد', IC.truck, 'data-screen="mine"') +
-      homeBtn('تقفيل اليوم', IC.check, 'data-act="open-summary"') +
-      homeBtn('مصروفات', IC.coin, 'data-screen="expenses"') +
-    '</div>';
-  }
+  out += '<div class="homegrp">' +
+    homeBtn('تقفيل اليوم', IC.check, 'data-act="open-summary"') +
+    homeBtn('مصروفات', IC.coin, 'data-screen="expenses"') +
+    homeBtn('تقرير مبيعات العملاء', IC.report, 'data-screen="custreport"') +
+    homeBtn('المناديب والتوريد', IC.users, 'data-screen="team"') +
+    homeBtn('إدارة', IC.gear, 'data-screen="manage"') +
+    homeBtn('سجل التغييرات', IC.clock, 'data-screen="changelog"') +
+  '</div>';
   out += '<p class="note" style="margin:12px 2px 0">كل الأقسام زي ما هي: الأزرار دي بتوصل لنفس الشاشات.</p>';
   return out + '</div>';
 }
@@ -5193,14 +5258,14 @@ var PRINTER_SERVICES = [
   'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
   '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
 ];
-var bt = {panel:false, device:null, char:null, name:'', deviceId:'', status:'', ok:false, busy:false, width:576, raster:null, chunks:0, lang:'escpos'};
+var bt = {panel:false, device:null, char:null, name:'', deviceId:'', status:'', ok:false, busy:false, width:384, raster:null, chunks:0, lang:'escpos'};
 
 function btLoad(){
   try{
     var raw = window.localStorage.getItem(BT_KEY);
     if(!raw) return;
     var o = JSON.parse(raw) || {};
-    if(num(o.width) === 384) bt.width = 384;
+    bt.width = (num(o.width) === 576) ? 576 : 384;   /* الافتراضي ٥٨ مم */
     if(o.name) bt.name = String(o.name);
     if(o.deviceId) bt.deviceId = String(o.deviceId);
     /* طابعة الفاتورة (٥٨/٨٠ مم) بتفهم ESC/POS. لو الإعداد القديم كان TSPL بنرجّعه
@@ -5467,15 +5532,22 @@ function cp1256Bytes(str){
   }
   return out;
 }
-function btTextOn(){ try{ return window.localStorage.getItem('shop-bttext-v1') === '1'; }catch(e){ return false; } }
-function btTextCodePage(){ try{ return parseInt(window.localStorage.getItem('shop-bttext-cp'), 10) || 23; }catch(e){ return 23; } }
+function btTextOn(){ try{ var v = window.localStorage.getItem('shop-bttext-v1'); return v === null ? true : v === '1'; }catch(e){ return true; } }
+function btTextCodePage(){ try{ return parseInt(window.localStorage.getItem('shop-bttext-cp'), 10) || 22; }catch(e){ return 22; } }
+function btTextRtl(){ try{ var v = window.localStorage.getItem('shop-bttext-rtl'); return v === null ? true : v === '1'; }catch(e){ return true; } }
+/* الطابعة بتطبع من الشمال لليمين، فالعربي لازم يتعكس عشان يطلع صح — زي البرنامج القديم */
+function btRtlLine(t){
+  if(!btTextRtl()) return t;
+  if(!/[\u0600-\u06FF]/.test(t)) return t;
+  return t.split('').reverse().join('');
+}
 function escposTextFromLines(lines, codePage){
   var bytes = [0x1b, 0x40, 0x1b, 0x74, (codePage || 23) & 0xff];
   lines.forEach(function(ln){
     bytes.push(0x1b, 0x61, ln.a === 'c' ? 1 : (ln.a === 'r' ? 2 : 0));
     bytes.push(0x1b, 0x45, ln.bold ? 0x01 : 0x00);
     bytes.push(0x1d, 0x21, ln.big ? 0x11 : 0x00);
-    bytes = bytes.concat(cp1256Bytes(ln.t));
+    bytes = bytes.concat(cp1256Bytes(btRtlLine(ln.t)));
     bytes.push(0x0a);
   });
   bytes.push(0x1b, 0x45, 0x00, 0x1d, 0x21, 0x00);
@@ -5979,6 +6051,10 @@ function btPanel(){
     '<div class="tools" style="margin:0 0 8px"><div class="chips">' +
       chip('bt-text', '1', 'نص (أسرع)', btTextOn()) +
       chip('bt-text', '0', 'صورة (المضمونة)', !btTextOn()) +
+      chip('bt-rtl', '1', 'اعكس العربي', btTextRtl()) +
+      chip('bt-rtl', '0', 'سيب العربي', !btTextRtl()) +
+      chip('bt-cp', '22', 'كود 22', btTextCodePage() === 22) +
+      chip('bt-cp', '23', 'كود 23', btTextCodePage() === 23) +
     '</div></div>' +
     '<div class="actions"><button class="secondary" data-act="bt-text-test"' + (bt.busy ? ' disabled' : '') + '>اطبع سطر تجربة نصي</button></div>' +
     '<p class="note">سطر التجربة بيطبع نفس الجملة بثلاث كودات بيج مختلفة (22 / 23 / 25). لو واحدة منهم طلعت عربي مظبوط، صوّرها وابعتلي الصورة وأنا أثبّت الكود الصح.</p></div>';
@@ -6135,6 +6211,8 @@ document.addEventListener('click', function(ev){
   else if(act === 'bt-forget'){ btForget(); }
   else if(act === 'bt-print'){ btPrintDoc('doc'); }
   else if(act === 'bt-test'){ btPrintDoc('test'); }
+  else if(act === 'bt-rtl'){ try{ localStorage.setItem('shop-bttext-rtl', el.getAttribute('data-val') === '1' ? '1' : '0'); }catch(e){} render(); }
+  else if(act === 'bt-cp'){ try{ localStorage.setItem('shop-bttext-cp', el.getAttribute('data-val') === '23' ? '23' : '22'); }catch(e){} render(); }
   else if(act === 'bt-width'){ bt.width = el.getAttribute('data-val') === '384' ? 384 : 576; bt.raster = null; btSave(); render(); }
   else if(act === 'bt-text'){
     var onT = el.getAttribute('data-val') === '1';
@@ -7158,7 +7236,7 @@ document.addEventListener('input', function(ev){
 document.addEventListener('focusin', function(ev){
   var t = ev.target;
   if(!t || !t.getAttribute) return;
-  if(t.getAttribute('data-act') === 'cust-query'){ closeItemPop(true); fillCustPop(); }
+  if(t.getAttribute('data-act') === 'cust-query'){ closeItemPop(!ui.pickedProduct); fillCustPop(); }
   if(t.getAttribute('data-act') === 'item-query'){ closeCustPop(true); fillItemPop(); }
 });
 document.addEventListener('keydown', function(ev){
@@ -7175,10 +7253,10 @@ document.addEventListener('click', function(ev){
     var sp = document.getElementById('sortpop');
     if(sp && !sp.hidden){ ui.sortOpen = false; sp.hidden = true; }
   }
-  if(t.closest('#cpop') || t.closest('[data-act="cust-query"]') || t.closest('[data-act="change-customer"]')){ closeItemPop(true); return; }
+  if(t.closest('#cpop') || t.closest('[data-act="cust-query"]') || t.closest('[data-act="change-customer"]')){ closeItemPop(!ui.pickedProduct); return; }
   var tAct = t.getAttribute && t.getAttribute('data-act');
   if(t.closest('#ipop') || t.closest('[data-act="item-query"]') || tAct === 'pick-item' || tAct === 'quick-add' || tAct === 'pick-customer'){ closeCustPop(true); return; }
-  closeCustPop(true); closeItemPop(true);
+  closeCustPop(true); closeItemPop(!ui.pickedProduct);
 });
 
 function commitCartQty(pr, raw){
