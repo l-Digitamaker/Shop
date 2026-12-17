@@ -1083,7 +1083,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v80';
+var APP_BUILD = 'v82';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -2783,8 +2783,9 @@ function deletePanel(id){
   if(!p){ ui.deleting = null; return ''; }
   return '<div class="panel"><div class="head"><b>تحذف «' + esc(p.name) + '»؟</b>' +
     '<button class="close" data-act="cancel-delete" aria-label="إلغاء">×</button></div>' +
-    '<p class="note" style="margin:0 0 12px">الصنف هيتشال من المخزن. الفواتير القديمة اللي فيه مش هتتأثر.</p>' +
-    '<div class="actions"><button class="primary" data-act="confirm-delete-product" data-id="' + p.id + '">احذف الصنف</button>' +
+    '<p class="note" style="margin:0 0 6px">الصنف «' + esc(p.name) + '» هيتشال من المخزن. الفواتير القديمة اللي فيه مش هتتأثر.</p>' +
+    '<p class="note" style="margin:0 0 12px">لو غلطت، زرار «تراجع» اللي بيظهر تحت بعد الحذف بيرجّعه زي ما كان لمدة ١٢ ثانية.</p>' +
+    '<div class="actions"><button class="primary" data-act="confirm-delete-product-now" data-id="' + p.id + '">احذف الصنف</button>' +
     '<button class="secondary" data-act="cancel-delete">إلغاء</button></div></div>';
 }
 /* ربح الوحدة والكرتونة من الأرقام اللي في الشاشة — بيتحدث وانت بتكتب */
@@ -3333,6 +3334,8 @@ function customerPanel(id){
   var c = db.customers.filter(function(x){ return x.id === id; })[0];
   if(!c || !canSeeCustomer(c)) return '';
   if(ui.cpFor === c.id) return custPricesPanel(c);
+  if(ui.custMsg) { var _cm = ui.custMsg; ui.custMsg = ''; }
+  var _custMsgHtml = _cm ? '<p class="banner ok">' + esc(_cm) + '</p>' : '';
   var b = balance(c.id);
   var hist = db.sales.filter(function(s){ return s.customerId === c.id && !isReturn(s); }).map(function(s){
       return {id:s.id, saleId:s.id, at:s.at, label:'فاتورة' + (s.kind === 'wholesale' ? ' جملة' : '') + ' #' + saleNo(s) + ' · ' + qty(s.lines.reduce(function(a,l){ return a + (l.unit === 'carton' ? l.qty * (l.per || 50) : l.qty); },0)) + ' خرطوشة', amount:s.total, credit:false};
@@ -3352,6 +3355,21 @@ function customerPanel(id){
       '<div class="actions"><button class="primary" data-act="save-payment" data-id="' + c.id + '">تسجيل الدفعة</button>' +
       '<button class="ghost" data-act="cancel-payment">إلغاء</button></div></div>';
     return out;
+  }
+  out += _custMsgHtml;
+  if(ui.custEdit === c.id){
+    out += '<div class="panel" style="background:var(--raised)"><div class="head"><b>تعديل بيانات ' + esc(c.name) + '</b>' +
+      '<button class="close" data-act="cancel-cust-edit" aria-label="إغلاق">×</button></div>' +
+      '<label class="field"><span>اسم العميل</span><input type="text" id="ce-name" value="' + esc(c.name) + '" placeholder="اسم العميل"></label>' +
+      '<label class="field"><span>رقم الموبايل</span><input type="text" class="num" inputmode="tel" id="ce-phone" value="' + esc(c.phone || '') + '" placeholder="01xxxxxxxxx"></label>' +
+      '<div class="field"><span>نوع العميل</span><div class="chips">' +
+        chip('ce-kind','retail','عادي', !isWholesaleCustomer(c)) +
+        chip('ce-kind','wholesale','جملة', isWholesaleCustomer(c)) +
+      '</div><p class="note">نوع العميل بيحدد السعر اللي بيفتح بيه في شاشة البيع (تجزئة أو جملة).</p></div>' +
+      '<p class="note">تغيير الاسم أو الرقم مابيأثرش على الرصيد ولا على الفواتير القديمة — الفواتير بتفضل مربوطة بالعميل زي ما هي، والاسم الجديد بيظهر في كل حتة (قايمة الفواتير والفاتورة المطبوعة وكشف الحساب).</p>' +
+      '<p class="err" id="ce-err" style="display:none"></p>' +
+      '<div class="actions"><button class="primary" data-act="save-cust-edit" data-id="' + c.id + '">حفظ التعديل</button>' +
+      '<button class="ghost" data-act="cancel-cust-edit">إلغاء</button></div></div>';
   }
   out += '<div class="stats"><div class="stat"><span>عليه دلوقتي</span><b>' + money(Math.max(0,b)) + '</b></div>' +
     '<div class="stat"><span>إجمالي مشترياته</span><b>' + money(total(c.id)) + '</b></div>' +
@@ -3384,6 +3402,13 @@ function customerPanel(id){
     (amOwner() ? '<div class="actions"><button class="secondary" data-act="open-custrep" data-id="' + c.id + '">تقرير مبيعاته</button></div>' : '');
   out += '<div class="actions"><button class="ghost" data-act="edit-customer" data-id="' + c.id + '">تعديل بياناته</button>' +
     (amOwner() ? '<button class="ghost" data-act="delete-customer" data-id="' + c.id + '">حذف العميل</button>' : '') + '</div>';
+  if(ui.delCust === c.id){
+    out += '<div class="panel" style="background:var(--raised)"><div class="head"><b>تحذف العميل «' + esc(c.name) + '»؟</b></div>' +
+      '<p class="note" style="margin:0 0 6px">هيتشال من قايمة العملاء، وسجله مش هيظهر تاني.</p>' +
+      '<p class="note" style="margin:0 0 12px">لو غلطت، زرار «تراجع» اللي بيظهر تحت بعد الحذف بيرجّعه لمدة ١٢ ثانية.</p>' +
+      '<div class="actions"><button class="primary" data-act="confirm-delete-customer" data-id="' + c.id + '">احذف العميل</button>' +
+      '<button class="ghost" data-act="cancel-del-customer">لأ، رجوع</button></div></div>';
+  }
   if(hist.length){
     out += '<div class="hist"><div class="sub">آخر العمليات</div>';
     hist.forEach(function(h){
@@ -3854,6 +3879,13 @@ function viewInvoice(){
     out += '<div class="banner bad noprint">باعت أقل من سعر الصنف: ' + sale.belowPrice.slice(0,3).map(function(b){
       return esc(b.name) + ' (' + money(b.price) + ' / المحدد ' + money(b.ref) + ')';
     }).join(' · ') + '</div>';
+  }
+  if(ui.cancelSale === sale.id){
+    out += '<div class="panel noprint" style="background:var(--raised)"><div class="head"><b>تلغي الفاتورة #' + qty(saleNo(sale)) + '؟</b></div>' +
+      '<p class="note" style="margin:0 0 6px">الفاتورة هتتلغي والكميات هترجع للمخزن، ورصيد العميل هيتظبط.</p>' +
+      '<p class="note" style="margin:0 0 12px">لو غلطت، زرار «تراجع» اللي بيظهر تحت بيرجّعها لمدة ١٢ ثانية.</p>' +
+      '<div class="actions"><button class="primary" data-act="confirm-cancel-sale" data-id="' + sale.id + '">أيوه، الغِ الفاتورة</button>' +
+      '<button class="ghost" data-act="cancel-cancel-sale">لأ، رجوع</button></div></div>';
   }
   if(sale.over){
     out += '<div class="banner bad noprint">فاتورة فوق حد الأجل · الحد <b>' + money(sale.over.limit) + '</b> · بعدها <b>' + money(sale.over.after) + '</b>' +
@@ -6703,6 +6735,13 @@ document.addEventListener('click', function(ev){
     if(!amOwner()) return;
     var dp = db.products.filter(function(x){ return x.id === id; })[0];
     if(!dp) return;
+    ui.deleting = id; ui.editing = null; render();
+    return;
+  }
+  else if(act === 'confirm-delete-product-now'){
+    if(!amOwner()) return;
+    var dp = db.products.filter(function(x){ return x.id === id; })[0];
+    if(!dp) return;
     var dpSnap = JSON.parse(JSON.stringify(dp));
     var dpStock = stockOf(dp);
     db.products = db.products.filter(function(p){ return p.id !== id; });
@@ -6822,12 +6861,49 @@ document.addEventListener('click', function(ev){
     recordPayment(id, amount, null, ui.payMethod || 'cash');
     ui.paying = null; saveDB(); render();
   }
+  else if(act === 'edit-customer'){
+    var ec0 = db.customers.filter(function(x){ return x.id === id; })[0];
+    if(!ec0) return;
+    if(!amOwner()) return;
+    ui.custEdit = id; ui.custEditKind = isWholesaleCustomer(ec0) ? 'wholesale' : 'retail'; ui.delCust = null; render();
+  }
+  else if(act === 'cancel-cust-edit'){ ui.custEdit = null; render(); }
+  else if(act === 'ce-kind'){
+    ui.custEditKind = (el.getAttribute('data-val') === 'wholesale') ? 'wholesale' : 'retail'; render();
+  }
+  else if(act === 'save-cust-edit'){
+    if(!amOwner()) return;
+    var ec = db.customers.filter(function(x){ return x.id === id; })[0];
+    if(!ec) return;
+    var nmEl = document.getElementById('ce-name'), phEl = document.getElementById('ce-phone');
+    var nm2 = nmEl ? nmEl.value.trim() : '';
+    var ph2 = phEl ? phEl.value.trim() : '';
+    if(!nm2){ showErr('ce-err','اكتب اسم العميل.'); return; }
+    var oldName = ec.name, oldPhone = ec.phone || '';
+    ec.name = nm2; ec.phone = ph2;
+    ec.kind = (ui.custEditKind === 'wholesale') ? 'wholesale' : 'retail';
+    ec.updatedAt = Date.now();
+    syncRec('customers', ec);
+    saveDB();
+    ui.custEdit = null;
+    ui.custMsg = 'اتعدلت بيانات «' + ec.name + '».';
+    render();
+  }
   else if(act === 'delete-customer'){
     if(!amOwner()) return;
     var has = db.sales.some(function(s){ return s.customerId === id; }) || db.payments.some(function(p){ return p.customerId === id; });
-    if(has){ alertBox('مش هينفع تحذف عميل ليه فواتير أو دفعات. امسح فواتيره الأول لو لازم.'); return; }
+    if(has){ alertBox('العميل ده عليه فواتير أو دفعات، فمش هينفع يتشال — عشان الحسابات تفضل مظبوطة. لو الاسم أو الرقم غلط، دوس «تعديل بياناته» وصححهم.'); return; }
+    var dcx = db.customers.filter(function(c){ return c.id === id; })[0];
+    if(!dcx) return;
+    ui.delCust = id; render();
+    return;
+  }
+  else if(act === 'cancel-del-customer'){ ui.delCust = null; render(); }
+  else if(act === 'confirm-delete-customer'){
+    if(!amOwner()) return;
     var dc = db.customers.filter(function(c){ return c.id === id; })[0];
     if(!dc) return;
+    ui.delCust = null;
     var dcSnap = JSON.parse(JSON.stringify(dc));
     db.customers = db.customers.filter(function(c){ return c.id !== id; });
     ui.openCustomer = null; ui.cpFor = null; ui.cpProduct = null; saveDB();
@@ -6836,6 +6912,14 @@ document.addEventListener('click', function(ev){
     render();
   }
   else if(act === 'cancel-sale'){
+    if(!amOwner()) return;
+    var csx = db.sales.filter(function(x){ return x.id === id; })[0];
+    if(!csx) return;
+    ui.cancelSale = id; render();
+    return;
+  }
+  else if(act === 'cancel-cancel-sale'){ ui.cancelSale = null; render(); }
+  else if(act === 'confirm-cancel-sale'){
     if(!amOwner()) return;
     var cs = db.sales.filter(function(x){ return x.id === id; })[0];
     if(!cs) return;
