@@ -245,11 +245,22 @@
     for(var i = 0; i < a.length; i++) if(String(a[i].id) === String(id)){ a.splice(i, 1); return true; }
     return false;
   }
+  /* سعر الشراء مش بينزل على جهاز المندوب: بيتشال من الأصناف بعد أي مزامنة */
+  function iAmRep(){ return !!(S.member && S.member.role && S.member.role !== 'owner'); }
+  function stripProductCosts(){
+    if(!iAmRep()) return false;
+    var ch = false;
+    (db.products || []).forEach(function(pp){
+      if(pp && Object.prototype.hasOwnProperty.call(pp, 'cost')){ delete pp.cost; ch = true; }
+    });
+    return ch;
+  }
   function mergeDoc(col, id, data){
     var rec = {};
     for(var k in data) if(Object.prototype.hasOwnProperty.call(data, k)) rec[k] = data[k];
     rec.id = String(id);
     if(col === 'products'){
+      if(iAmRep()) delete rec.cost;
       rec.base = num(rec.base);
       rec.baseAt = String(rec.baseAt || '');
       rec.price = num(rec.price);
@@ -263,6 +274,8 @@
 
   S.push = function(col, rec){
     if(!S.on || !S.shopId || !rec || !rec.id) return;
+    /* المندوب مش بيكتب أصناف خالص — عشان ما يمسحش سعر الشراء من السيرفر */
+    if(col === 'products' && iAmRep()) return;
     var copy = JSON.parse(JSON.stringify(rec));
     copy.updatedAt = num(copy.updatedAt) || nowMs();
     var loc = findRec(col, rec.id);
@@ -328,7 +341,7 @@
         if(mergeDoc(col, ch.doc.id, data)) changed = true;
       });
       S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
-      if(changed){ saveDB(); r(); }
+      if(changed || stripProductCosts()){ saveDB(); r(); }
       firsts++;
       if(firsts >= 5) setTimeout(pushAll, 400);
     }, function(e){
@@ -526,6 +539,7 @@
                 email:m.email || (S.user && S.user.email) || '', code:m.code || (fallback && fallback.code) || ''};
     S.shopId = shopId;
     S.code = S.member.code || '';
+    if(stripProductCosts()){ try{ saveDB(); }catch(e){} }
     remember(S.user.uid, shopId, S.code, S.member.name, S.member.role);
     startSync(); r();
   }
