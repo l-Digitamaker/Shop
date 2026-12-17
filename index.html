@@ -1074,6 +1074,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
+var APP_BUILD = 'v74';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1895,6 +1896,7 @@ function viewSettings(){
     }
     out += '</div>';
   }
+  out += '<p class="note" style="margin:14px 2px 0">نسخة البرنامج: ' + APP_BUILD + (window.__apkVer ? ' · تطبيق ' + window.__apkVer : '') + '</p>';
   return out;
 }
 function viewManage(){
@@ -3783,7 +3785,7 @@ function viewInvoice(){
   }
   out += saleSheet(sale);
   out += '<p class="note noprint">المدفوع على الفاتورة دي: <b>' + money(salePaid(sale)) + '</b>' +
-    (payMixOfSale(sale.id).total > 0 ? ' (' + payMixText(payMixOfSale(sale.id)) + ')' : '') + '.' + (sale.editedAt ? ' الفاتورة دي اتعدلت بعد التسجيل (' + shortDate(sale.editedAt) + ').' : '') + ' تعديل الفاتورة بعد تسجيلها (الأصناف أو المدفوع) من صاحب المحل بس، من «إدارة ← تعديل فاتورة قديمة».</p>';
+    (payMixOfSale(sale.id).total > 0 ? ' (' + payMixText(payMixOfSale(sale.id)) + ')' : '') + '.' + (sale.editedAt ? ' الفاتورة دي اتعدلت بعد التسجيل (' + shortDate(sale.editedAt) + ').' : '') + ' تعديل الفاتورة بعد تسجيلها (الأصناف أو المدفوع) من زرار «تعديل الفاتورة» فوق — صاحب المحل لأي فاتورة، والمندوب لفواتيره هو بس.</p>';
   return out;
 }
 function customerMix(customerId){
