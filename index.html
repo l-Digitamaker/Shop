@@ -857,8 +857,14 @@ footer{font-size:calc(11.5px * var(--fs))}
 <style id="fix67">
 /* ===== v67: إصلاحات العرض على الموبايل ===== */
 /* ١) خانة تاريخ الفاتورة ما تتقصّش */
-.frow3>.lf:last-child input{font-size:calc(12.5px * var(--fs));padding:11px 4px;text-align:center;
+.frow3>.lf:last-child input,.frow2b>.lf:last-child input{font-size:calc(12.5px * var(--fs));padding:11px 4px;text-align:center;
   direction:ltr;letter-spacing:.2px;font-variant-numeric:tabular-nums}
+/* صف العميل والتاريخ بعد شيل زرار النوع */
+.frow2b{display:grid;grid-template-columns:minmax(0,66fr) minmax(0,34fr);gap:8px;align-items:end}
+.cfld{display:flex;align-items:center;gap:6px}
+.cfld>input,.cfld>.pickedbox{flex:1 1 auto;min-width:0}
+.caddbtn{flex:0 0 auto;width:34px;height:44px;border:1.5px solid #2f6b4f;border-radius:9px;background:#fff;
+  color:#2f6b4f;font:inherit;font-size:19px;font-weight:700;line-height:1}
 /* ٢) أسماء العملاء سطرين بدل ما تتقص من آخرها */
 .custrow .name,.cpop .row .name,.colrow .cname{white-space:normal;overflow:hidden;display:-webkit-box;
   -webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.3;text-overflow:clip}
@@ -3849,8 +3855,13 @@ function remainText(paid, sum){
 }
 /* نافذة العملاء العائمة تحت مربع البحث */
 function custPickable(){
-  var ws = !!ui.wsMode;
-  return db.customers.filter(function(x){ return canSeeCustomer(x) && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); });
+  /* النوع بقى من العميل نفسه، فالقايمة بتعرض الكل — عادي وجملة */
+  return db.customers.filter(canSeeCustomer);
+}
+/* نوع البيع بيتحدد من العميل المختار، مش من زرار في شاشة البيع */
+function saleIsWs(){
+  var c = saleCustomerObj();
+  return !!(c && isWholesaleCustomer(c));
 }
 /* القايمة المنسدلة بتتفتح تحت الخانة اللي بتكتب فيها بالظبط، وبتملأ اللي فاضي فوق الكيبورد */
 function placePop(pop, input){
@@ -3927,7 +3938,7 @@ function fillCustPop(){
   } else {
     pop.innerHTML = list.map(function(x){
       return '<button class="row" data-act="pick-customer" data-id="' + x.id + '">' +
-        '<span class="main"><span class="name">' + esc(x.name) + '</span><span class="detail">' + esc(x.phone || 'من غير رقم') + '</span></span>' +
+        '<span class="main"><span class="name">' + esc(x.name) + '</span><span class="detail">' + esc(x.phone || 'من غير رقم') + (isWholesaleCustomer(x) ? ' · جملة' : '') + '</span></span>' +
         '<span class="val">' + money(Math.max(0,balance(x.id))) + '</span></button>';
     }).join('');
   }
@@ -4067,7 +4078,7 @@ function bestSellers(){
   return m;
 }
 function saleItemList(){
-  var ws = !!ui.wsMode, c = saleCustomerObj();
+  var ws = saleIsWs(), c = saleCustomerObj();
   var q = String(ui.saleQuery || '').trim();
   var best = bestSellers();
   var list = db.products.filter(function(p){ return (ws ? (wsPriceOf(p) > 0 || p.price > 0) : p.price > 0) && saleCap(p) > 0; });
@@ -4399,8 +4410,9 @@ function viewCollect(){
   return out;
 }
 function viewSale(){
-  var ws = !!ui.wsMode;
-  var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer && (ws ? isWholesaleCustomer(x) : !isWholesaleCustomer(x)); })[0] || null;
+  var c = db.customers.filter(function(x){ return x.id === ui.saleCustomer; })[0] || null;
+  var ws = !!(c && isWholesaleCustomer(c));
+  ui.wsMode = ws;   /* النوع بيتحدد من العميل */
   var lines = db.products.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
   var sum = cartSum();
   var units = cartUnits();
@@ -4447,16 +4459,15 @@ function viewSale(){
   /* ===== شكل «فاتورة جديدة»: خانات باسم فوقها، جدول أصناف برأس رمادي ===== */
   var today = new Date();
   var dateTxt = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
-  out += '<div class="frow3">' +
-    '<label class="lf"><span>اسم العميل</span>' +
+  out += '<div class="frow2b">' +
+    '<label class="lf"><span>اسم العميل' + (c ? ' · ' + (ws ? 'جملة' : 'عادي') : '') + '</span>' +
+      '<div class="cfld">' +
       (c
         ? '<div class="pickedbox"><b>' + esc(c.name) + '</b><button class="xbtn" data-act="clear-customer" aria-label="مسح العميل">×</button></div>'
         : '<input type="search" data-act="cust-query" value="' + esc(ui.custQuery || '') + '" placeholder="الاسم أو الرقم" autocomplete="off">') +
-    '</label>' +
-    '<label class="lf"><span>نوع العميل</span><div class="segbox">' +
-      chip('sale-mode','retail','عادي', !ws) + chip('sale-mode','ws','جملة', ws) +
-      '<button class="addbtn" data-act="new-customer-sale" aria-label="عميل جديد">+</button></div></label>' +
-    '<label class="lf"><span>تاريخ الفاتورة</span><input type="text" value="' + dateTxt + '" readonly aria-label="تاريخ الفاتورة"></label>' +
+      '<button class="caddbtn" data-act="new-customer-sale" aria-label="عميل جديد" title="عميل جديد">+</button>' +
+      '</div></label>' +
+    '<label class="lf"><span>تاريخ الفاتورة</span><input class="dtin" type="text" value="' + dateTxt + '" readonly aria-label="تاريخ الفاتورة"></label>' +
   '</div>' +
   '<div class="cpop" id="cpop" hidden></div>';
 
@@ -6367,7 +6378,7 @@ document.addEventListener('click', function(ev){
   else if(act === 'new-customer'){ ui.creatingCustomer = true; ui.custRep = ''; render(); }
   else if(act === 'new-customer-sale'){ ui.creatingCustomer = true; ui.pickingCustomer = false; render(); }
   else if(act === 'save-customer'){
-    var wsCust = (ui.screen === 'customers') ? (ui.custKind === 'wholesale') : !!ui.wsMode;
+    var wsCust = (ui.screen === 'customers') ? (ui.custKind === 'wholesale') : false;
     if(wsCust && !amOwner()) return;
     var cname = document.getElementById('cf-name').value.trim();
     var phone = document.getElementById('cf-phone').value.trim();
@@ -6576,7 +6587,12 @@ document.addEventListener('click', function(ev){
     clearUndo(); saveDB(); render();
   }
   else if(act === 'undo-dismiss'){ clearUndo(); }
-  else if(act === 'pick-customer'){ ui.saleCustomer = id; ui.cashMode = false; ui.pickingCustomer = false; ui.custQuery = ''; ui.salePaid = null; ui.cartPrice = {}; closeItemPop(true); render(); }
+  else if(act === 'pick-customer'){
+    ui.saleCustomer = id; ui.cashMode = false; ui.pickingCustomer = false; ui.custQuery = ''; ui.salePaid = null; ui.cartPrice = {}; closeItemPop(true);
+    var pcRow = db.customers.filter(function(x){ return x.id === id; })[0];
+    ui.wsMode = !!(pcRow && isWholesaleCustomer(pcRow));
+    render();
+  }
   else if(act === 'cash-cust'){ ui.cashMode = true; ui.saleCustomer = null; ui.salePaid = null; ui.custQuery = ''; render(); }
   else if(act === 'clear-cash'){ ui.cashMode = false; render(); }
   else if(act === 'add-line'){
@@ -6741,7 +6757,7 @@ document.addEventListener('click', function(ev){
     if(sb && !sb.disabled) sb.click(); else ui.forcePrint = false;
   }
   else if(act === 'toggle-cust'){ ui.custOpenId = (ui.custOpenId === ui.saleCustomer) ? null : ui.saleCustomer; render(); }
-  else if(act === 'clear-customer'){ ui.saleCustomer = null; ui.custQuery = ''; ui.pickingCustomer = false; ui.salePaid = null; render(); }
+  else if(act === 'clear-customer'){ ui.saleCustomer = null; ui.custQuery = ''; ui.pickingCustomer = false; ui.salePaid = null; ui.wsMode = false; render(); }
   else if(act === 'change-customer'){ ui.pickingCustomer = true; render(); fillCustPop(); var cin = document.querySelector('[data-act="cust-query"]'); if(cin) cin.focus(); }
   else if(act === 'sort-toggle'){ ui.sortOpen = !ui.sortOpen; render(); }
   else if(act === 'set-sort'){ ui.saleSort = el.getAttribute('data-val') || ''; ui.sortOpen = false; render(); }
@@ -6806,7 +6822,7 @@ document.addEventListener('click', function(ev){
     var chosen = db.products.filter(function(p){ return (ui.cart[p.id]||0) > 0; });
     if(!cust && !cashNow){ alertBox('اختار العميل الأول من فوق، أو دوس «عميل نقدي».'); return; }
     if(!chosen.length){ alertBox('مفيش أصناف في الفاتورة. دوس + قصاد الصنف أو اكتب الكمية في الخانة.'); return; }
-    var saleWs = !!ui.wsMode;
+    var saleWs = !!(cust && isWholesaleCustomer(cust));
     var commitSale = function(){
       var saleLines = [];
       chosen.forEach(function(p){
