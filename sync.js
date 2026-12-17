@@ -281,7 +281,10 @@
       r();
     }).catch(function(e){
       delete localPending[lkey];
-      S.err = arErr(e); S.ok = false; S.pending = S.pendingCount(); r();
+      var c = (e && e.code) || '';
+      /* لو الرفض من الصلاحيات، بنقول أي مجموعة بالظبط عشان المشكلة تتحدد من الشاشة نفسها */
+      S.err = arErr(e) + (c.indexOf('permission-denied') >= 0 ? (' — المجموعة: ' + col) : '');
+      S.ok = false; S.pending = S.pendingCount(); r();
     });
   };
 
