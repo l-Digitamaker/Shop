@@ -1,7 +1,7 @@
 {
   "id": "/Shop/",
-  "name": "إدارة المحل",
-  "short_name": "المحل",
+  "name": "Tally",
+  "short_name": "Tally",
   "description": "مخزن ومبيعات وعملاء وحسابات المحل، مع طباعة فواتير وكشف حساب.",
   "lang": "ar",
   "dir": "rtl",
