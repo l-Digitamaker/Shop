@@ -418,10 +418,12 @@ body.hassalebar .undobar{bottom:96px}
 /* نافذة منبثقة */
 .modal-wrap{position:fixed;inset:0;z-index:50;background:rgba(10,26,16,.45);display:flex;align-items:flex-end;justify-content:center;padding:10px}
 .modal{width:100%;max-width:430px}
-/* شيت بيطلع من تحت فوق المحتوى: بيتقفل بالضغط برة أو بزر الإغلاق.
-   الماسك نفسه مايتزحلقش أبدًا — التزحلق جوه الشيت بس، عشان صفحة وراه ماتتحركش. */
-.modal-wrap.sheet-close{overflow:hidden;padding:10px 10px 0;overscroll-behavior:contain}
-.modal-wrap.sheet-close .modal{max-height:86vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:10px}
+/* اللوحة المنبثقة: طبقة مستقلة تمامًا على body — مفيش أي تزحلق أو transform على أي أب */
+#sheetroot{position:fixed;inset:0;z-index:80}
+#sheetroot .sheetmask{position:absolute;inset:0;background:rgba(10,26,16,.45)}
+#sheetroot .sheetwrap{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:10px 10px 0;pointer-events:none}
+#sheetroot .sheetpanel{pointer-events:auto;width:100%;max-width:430px;max-height:86vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:10px}
+html.sheet-open,html.sheet-open body{overflow:hidden}
 .sheetgrip{width:38px;height:4px;border-radius:4px;background:#cfd8d2;margin:8px auto 0;flex:none}
 .modal .panel{margin:0}
 .modal .panel .head{padding-bottom:6px}
@@ -977,6 +979,7 @@ table.linestbl .qtyin{width:26px}
   <div id="undo" class="undobar" hidden></div>
   <footer>البيع لمن هم فوق 18 سنة. البيانات بتتخزن على الجهاز اللي فاتح الملف ده.</footer>
 </div>
+<div id="sheetroot" hidden></div>
 <script id="seed" type="application/json">null</script>
 <script>
 /* =========================================================================
@@ -1165,7 +1168,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v96';
+var APP_BUILD = 'v97';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1863,6 +1866,7 @@ function render(){
   else if(ui.screen === 'dayrep') app.innerHTML = viewDaySummary();
   else app.innerHTML = viewSummary();
   var _sheetNow = sheetOpenNow();
+  renderSheet();
   if(_sheetNow !== _sheetWasOpen){ _sheetWasOpen = _sheetNow; nudgeRepaint(); }
   document.body.classList.toggle('hassalebar', ui.screen === 'sale' && !ui.done && !ui.printPending);
   var hf = document.getElementById('homefab');
@@ -2886,10 +2890,7 @@ function viewStore(){
   var lowCount = db.products.filter(function(p){ return p.price > 0 && stockOf(p) > 0 && stockOf(p) <= LOW_QTY; }).length;
   var negCount = db.products.filter(function(p){ return stockOf(p) < 0; }).length;
   var out = '';
-  if(ui.editing || ui.deleting){
-    out += '<div class="modal-wrap sheet-close"><div class="modal"><div class="sheetgrip"></div>' +
-      (ui.editing ? productPanel() : '') + (ui.deleting ? deletePanel(ui.deleting) : '') + '</div></div>';
-  }
+
   /* عجز في المخزون: بيحصل لما أكتر من جهاز يبيع نفس الكمية وهو مفيش نت */
   if(negCount) out += '<div class="banner bad">' + qty(negCount) + ' صنف مخزونه بالسالب. ده بيحصل لو أكتر من جهاز باع نفس الكمية وهو مفيش نت، أو التوريد اتسجل على جهازين. راجع الأصناف اللي مكتوب عليها «عجز» واعمل توريد بالفرق.</div>';
   out += '<div class="stats"><div class="stat"><span>أصناف</span><b>' + qty(db.products.length) + '</b></div>' +
@@ -3379,7 +3380,7 @@ function viewDebts(){
   out += '<div class="actions"><button class="secondary" data-act="go-aging">أعمار الديون — مين عليه فلوس ومن إمتى</button></div>';
   out += '<div class="stats"><div class="stat"><span>إجمالي اللي على العملاء</span><b>' + money(d.total) + '</b></div>' +
     '<div class="stat"><span>عدد العملاء اللي عليهم فلوس</span><b>' + qty(d.count) + '</b></div></div>';
-  if(ui.openDebt) out += '<div class="modal-wrap sheet-close"><div class="modal"><div class="sheetgrip"></div>' + debtPayPanel(ui.openDebt) + '</div></div>';
+
   if(!rows.length){
     out += '<p class="empty">مفيش حد عليه فلوس دلوقتي — كل الحسابات مسددة.</p>';
     return out;
@@ -3598,14 +3599,14 @@ function viewCustomers(){
   var wsAll = db.customers.filter(function(c){ return canSeeCustomer(c) && isWholesaleCustomer(c); }).length;
   var allVisible = db.customers.filter(canSeeCustomer).length;
   var out = '';
-  if(ui.openCustomer) out += '<div class="modal-wrap sheet-close"><div class="modal"><div class="sheetgrip"></div>' + customerPanel(ui.openCustomer) + '</div></div>';
+
   if(!ui.openCustomer && !ui.creatingCustomer){
     if(kind === 'wholesale'){
       if(amOwner()) out += '<button class="secondary" data-act="new-customer">إضافة عميل جملة</button>';
       else out += '<p class="note">عملاء الجملة بيضيفهم صاحب المحل بس. تقدر تبيع لأي عميل جملة موجود في القايمة.</p>';
     } else out += '<button class="secondary" data-act="new-customer">إضافة عميل</button>';
   }
-  if(ui.creatingCustomer) out += '<div class="modal-wrap sheet-close"><div class="modal"><div class="sheetgrip"></div>' + customerForm() + '</div></div>';
+
   if(!pool.length){ out += '<p class="empty">' + (kind === 'wholesale' ? 'لسه مفيش عملاء جملة.' : 'لسه مفيش عملاء. دوس «إضافة عميل» واكتب اسمه ورقمه.') + '</p>'; return out; }
   /* صف البحث: لابل فوق كل خانة، اسم العميل ٦٥ ونوعه ٣٤ زي البرنامج القديم */
   if(amOwner()) out += '<div class="actions" style="margin:0 0 10px"><button class="secondary" data-screen="traders">الموردون والعملاء (جدول واحد)</button></div>';
@@ -5357,7 +5358,7 @@ function viewAssign(){
   reps.forEach(function(m){ counts[m.uid] = db.customers.filter(function(c){ return custRep(c) === m.uid; }).length; });
   var out = backBar() + '<h2>توزيع العملاء على المندوبين</h2>';
   out += '<p class="note">كل عميل بيتبع مندوب واحد، والمندوب بيشوف عملاءه هو بس. «مشترك» يعني بيظهر لكل المندوبين.</p>';
-  if(ui.assignId) out += '<div class="modal-wrap sheet-close"><div class="modal"><div class="sheetgrip"></div>' + assignPanel(ui.assignId) + '</div></div>';
+
   if(!reps.length){
     out += '<p class="empty">لسه مفيش مندوبين في المحل. ابعت كود المحل للمندوبين الأول.</p>';
   }
@@ -6163,10 +6164,6 @@ function viewTraders(){
     '<div class="line"><span>إجمالي حساب الموردين</span><b>' + money(supTotal) + '</b></div>' +
     '<div class="line big"><span>الإجمالي (عليكم)</span><b>' + money(net) + '</b></div></div>';
   out += '<p class="note">العميل: الموجب عليه ليك، والسالب ليه عندك.<br>المورد: الموجب عليك ليه، والسالب ليك عنده.<br>الصافي «عليكم» = حساب الموردين ناقص حساب العملاء.<br>دوس مطوّل على أي صف (أو ⋮) عشان تفتح الخيارات.</p>';
-  if(ui.tradeMenu || ui.newTrader){
-    out += '<div class="modal-wrap sheet-close"><div class="modal"><div class="sheetgrip"></div>' +
-      (ui.newTrader ? newTraderForm() : traderMenuHTML()) + '</div></div>';
-  }
   return out;
 }
 function newTraderForm(){
@@ -9180,9 +9177,8 @@ document.addEventListener('touchstart', function(ev){
 
 /* ضغطة برة الشيت بتقفله */
 document.addEventListener('click', function(ev){
-  var w = ev.target && ev.target.closest ? ev.target.closest('.modal-wrap.sheet-close') : null;
-  if(!w || ev.target !== w) return;
-  closeSheet();
+  var bd = ev.target && ev.target.closest ? ev.target.closest('[data-act="sheet-backdrop"]') : null;
+  if(bd) closeSheet();
 });
 /* بعض نسخ WebView على أندرويد بتسيب أجزاء من الصفحة مرسومة بشكل قديم
    بعد لوحة فوقها، فالجدول بيبان متراكب. بنجبر الصفحة ترسم تاني بعد الفتح والقفل. */
@@ -9196,6 +9192,33 @@ function nudgeRepaint(){
   }catch(e){}
 }
 function sheetOpenNow(){ return !!(ui.tradeMenu || ui.newTrader || ui.openCustomer || ui.editing || ui.deleting || ui.openDebt || ui.assignId || ui.creatingCustomer); }
+/* محتوى اللوحة الحالية */
+function sheetHTML(){
+  if(ui.newTrader) return newTraderForm();
+  if(ui.tradeMenu) return traderMenuHTML();
+  if(ui.openCustomer) return customerPanel(ui.openCustomer);
+  if(ui.editing) return productPanel();
+  if(ui.deleting) return deletePanel(ui.deleting);
+  if(ui.openDebt) return debtPayPanel(ui.openDebt);
+  if(ui.assignId) return assignPanel(ui.assignId);
+  if(ui.creatingCustomer) return customerForm();
+  return '';
+}
+/* اللوحة بتترسم في حاوية على body، مش جوه الصفحة */
+function renderSheet(){
+  var root = document.getElementById('sheetroot');
+  if(!root) return;
+  var h = sheetHTML();
+  if(!h){
+    if(!root.hidden){ root.innerHTML = ''; root.hidden = true; }
+    document.documentElement.classList.remove('sheet-open');
+    return;
+  }
+  root.innerHTML = '<div class="sheetmask" data-act="sheet-backdrop"></div>' +
+    '<div class="sheetwrap"><div class="sheetpanel"><div class="sheetgrip"></div>' + h + '</div></div>';
+  root.hidden = false;
+  document.documentElement.classList.add('sheet-open');
+}
 function closeSheet(){
   var did = false;
   if(ui.tradeMenu){ ui.tradeMenu = null; ui.trForm = null; ui.trDel = null; did = true; }
