@@ -15,11 +15,23 @@
   var localPending = {};
   function saveLastSync(){ try{ window.localStorage.setItem(LS_KEY, String(S.lastSync || 0)); }catch(e){} }
   try{ S.lastSync = num(window.localStorage.getItem(LS_KEY)) || 0; }catch(e){}
+  /* «فاضل كام تغيير» = عدد السجلات اللي عندنا ولسه ما وصلتش للسيرفر بنفس النسخة.
+     قبل كده كان بيتحسب من metadata بتاعة فايربيز (hasPendingWrites) وده كان بيفضل
+     عالق بعد أي جلسة أوفلاين — العداد وقف على 766 والتزامن كان خلص فعلًا.
+     المقارنة بالنسخة اللي وصلت من السيرفر بتصلّح نفسها لوحدها. */
   S.pendingCount = function(){
-    var all = {};
-    Object.keys(pendingDocs).forEach(function(k){ all[k] = 1; });
-    Object.keys(localPending).forEach(function(k){ all[k] = 1; });
-    return Object.keys(all).length;
+    var n = 0;
+    ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies'].forEach(function(col){
+      if(S.blocked[col]) return;
+      var arr = collArr(col);
+      for(var i = 0; i < arr.length; i++){
+        var rec = arr[i];
+        if(!rec || !rec.id) continue;
+        var rem = remote[col] ? remote[col][String(rec.id)] : undefined;
+        if(rem === undefined || num(rec.updatedAt) > num(rem)) n++;
+      }
+    });
+    return n;
   };
   window.SYNC = S;
   if(!CFG || !CFG.apiKey || !fb) return;
@@ -42,6 +54,9 @@
   var unsubs = [], remote = {}, firsts = 0, pushedAll = false;
 
   function r(){ if(typeof render === 'function') render(); }
+  /* رسم محدود أثناء رفع دفعة كبيرة: بدل ما نرسم 700 مرة ورا بعض */
+  var _lastR = 0;
+  function rBulk(){ var t = Date.now(); if(t - _lastR < 500) return; _lastR = t; r(); }
   function val(id){ var e = document.getElementById(id); return e ? String(e.value || '') : ''; }
   function nowMs(){ return Date.now(); }
   function isoNow(){ return new Date().toISOString(); }
@@ -254,12 +269,16 @@
     (db.products || []).forEach(function(pp){
       if(pp && Object.prototype.hasOwnProperty.call(pp, 'cost')){ delete pp.cost; ch = true; }
     });
+    /* المندوب مايشوفش موردين ولا فواتير توريد ولا أسعار شراء */
+    if((db.suppliers || []).length){ db.suppliers = []; ch = true; }
+    if((db.supplies || []).length){ db.supplies = []; ch = true; }
     return ch;
   }
   function mergeDoc(col, id, data){
     var rec = {};
     for(var k in data) if(Object.prototype.hasOwnProperty.call(data, k)) rec[k] = data[k];
     rec.id = String(id);
+    if(iAmRep() && (col === 'suppliers' || col === 'supplies')) return false;
     if(col === 'products'){
       if(iAmRep()) delete rec.cost;
       rec.base = num(rec.base);
@@ -273,10 +292,25 @@
     return false;
   }
 
+  /* مجموعات السيرفر بيرفضها بالصلاحيات (suppliers/supplies حاليًا).
+     بنعلّمها في الذاكرة بس — مش محفوظة على الجهاز — عشان أول ما الصلاحية تتظبط
+     وتفتح البرنامج تاني، بيرجع يجرب يرفع لوحده من غير أي خطوة من المستخدم. */
+  S.blocked = {};
+  try{ window.localStorage.removeItem('shop-sync-blocked-v1'); }catch(e){}
+  function markBlocked(col){ S.blocked[col] = 1; }
+  /* زر «حاول تاني»: بيمسح العلامة ويبدأ المزامنة من الأول بنفس اللحظة */
+  S.retryBlocked = function(){
+    if(!S.on || !S.shopId) return false;
+    if(!Object.keys(S.blocked).length) return false;
+    S.blocked = {}; S.err = ''; S.ok = false;
+    try{ startSync(); }catch(e){}
+    return true;
+  };
   S.push = function(col, rec){
     if(!S.on || !S.shopId || !rec || !rec.id) return;
+    if(S.blocked[col]) return;
     /* المندوب مش بيكتب أصناف خالص — عشان ما يمسحش سعر الشراء من السيرفر */
-    if(col === 'products' && iAmRep()) return;
+    if(iAmRep() && (col === 'products' || col === 'suppliers' || col === 'supplies')) return;
     var copy = JSON.parse(JSON.stringify(rec));
     copy.updatedAt = num(copy.updatedAt) || nowMs();
     var loc = findRec(col, rec.id);
@@ -289,18 +323,19 @@
     }
     if(loc) loc.updatedAt = copy.updatedAt;
     var lkey = col + ':' + String(rec.id);
-    localPending[lkey] = 1; S.pending = S.pendingCount(); r();
+    localPending[lkey] = nowMs(); S.pending = S.pendingCount(); rBulk();
     store.collection('shops').doc(S.shopId).collection(col).doc(String(rec.id)).set(copy).then(function(){
       delete localPending[lkey];
       S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
       S.pending = S.pendingCount();
       if(S.online === false){ S.online = true; }
-      r();
+      rBulk();
     }).catch(function(e){
       delete localPending[lkey];
       var c = (e && e.code) || '';
       /* لو الرفض من الصلاحيات، بنقول أي مجموعة بالظبط عشان المشكلة تتحدد من الشاشة نفسها */
       S.err = arErr(e) + (c.indexOf('permission-denied') >= 0 ? (' — المجموعة: ' + col) : '');
+      if(c.indexOf('permission-denied') >= 0 && (col === 'suppliers' || col === 'supplies')) markBlocked(col);
       S.ok = false; S.pending = S.pendingCount(); r();
     });
   };
@@ -309,6 +344,7 @@
     if(pushedAll) return;
     pushedAll = true;
     ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies'].forEach(function(col){
+      if(S.blocked[col]) return;
       collArr(col).forEach(function(rec){
         var rem = remote[col] ? remote[col][String(rec.id)] : undefined;
         if(rem === undefined || num(rec.updatedAt) > num(rem)) S.push(col, rec);
@@ -318,14 +354,20 @@
 
   function watch(col, attempt){
     attempt = attempt || 0;
+    if(S.blocked[col]) return;
     var ref = store.collection('shops').doc(S.shopId).collection(col);
     var un = ref.onSnapshot(function(snap){
       var changed = false;
       /* Firestore بيقول لنا أي مستند لسه بيتبعت للسيرفر — منه بنحسب «فاضل كام تغيير» */
       try{
+        /* بنعيد حساب المعلّق من الصفر لكل مجموعة: قبل كده كان بيتزود وينقص بالمستندات
+           اللي في اللقطة بس، فمستندات اتزامنت كان عدادها بيفضل عالق للأبد
+           (ظهر بعد جلسة أوفلاين: العداد وقف على 230 والتزامن كان خلص فعلًا). */
+        Object.keys(pendingDocs).forEach(function(k){ if(k.indexOf(col + ':') === 0) delete pendingDocs[k]; });
         snap.docs.forEach(function(d){
           var k = col + ':' + d.id;
-          if(d.metadata && d.metadata.hasPendingWrites) pendingDocs[k] = 1; else delete pendingDocs[k];
+          if(d.metadata && d.metadata.hasPendingWrites){ pendingDocs[k] = 1; }
+          else { delete pendingDocs[k]; delete localPending[k]; }
         });
         S.pending = S.pendingCount();
       }catch(e){}
@@ -346,6 +388,12 @@
       firsts++;
       if(firsts >= 5) setTimeout(pushAll, 400);
     }, function(e){
+      var wc = (e && e.code) || '';
+      /* مجموعات جديدة السيرفر بيرفضها بالصلاحيات: بنسيبها محلية ونكمل باقي المزامنة */
+      if(wc.indexOf('permission-denied') >= 0 && (col === 'suppliers' || col === 'supplies')){
+        markBlocked(col);
+        return;
+      }
       S.err = arErr(e); S.ok = false; r();
       if(attempt < 3){
         setTimeout(function(){
