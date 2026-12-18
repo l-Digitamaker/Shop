@@ -1,4 +1,4 @@
-const C = 'shop-shell-v97';
+const C = 'shop-shell-v99';
 const ASSETS = ['./', './index.html', './manifest.json', './fb.js', './fb-config.js', './sync.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
