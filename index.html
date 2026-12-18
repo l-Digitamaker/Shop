@@ -1168,7 +1168,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v97';
+var APP_BUILD = 'v99';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -2148,6 +2148,9 @@ function peDraftTotal(){
 }
 function peOpen(sale){
   ui.peId = sale.id; ui.peMsg = ''; ui.peItemQ = '';
+  var _pm = payMixOfSale(sale.id), _best = 'cash', _bv = -1;
+  PAY_METHODS.forEach(function(x){ if(num(_pm[x.id]) > _bv){ _bv = num(_pm[x.id]); _best = x.id; } });
+  ui.peMethod = _bv > 0 ? _best : 'cash';
   ui.peDraft = {paid: salePaid(sale),
     lines: (sale.lines || []).map(function(l){ return {productId:l.productId, name:l.name, qty:num(l.qty), price:num(l.price), unit:(l.unit === 'carton' ? 'carton' : 'single'), per:num(l.per)}; })};
 }
@@ -2193,6 +2196,9 @@ function viewPaidEdit(){
     out += '<div class="paytotal" style="margin:14px 0 6px;flex-direction:column;align-items:flex-start;gap:2px"><span>إجمالي الفاتورة بعد التعديل</span><b id="pe-total">' + money(peDraftTotal()) + '</b></div>' +
       '<p class="note" style="margin:0 0 10px">كانت: ' + money(sale.total) + '</p>' +
       '<label class="field"><span>المدفوع على الفاتورة (ج.م)</span><input type="text" class="num" inputmode="decimal" data-act="pe-paid" id="pe-amount" value="' + fmtQ(d.paid) + '"></label>' +
+      '<div class="field" id="pe-methods" style="' + (num(d.paid) > 0 ? '' : 'display:none') + '"><span>دفع بإيه؟</span><div class="chips">' +
+        PAY_METHODS.map(function(x){ return chip('pe-method', x.id, x.label, (ui.peMethod || 'cash') === x.id); }).join('') +
+      '</div></div>' +
       '<p class="err" id="pe-err" style="display:none"></p>' +
       '<div class="actions"><button class="primary" data-act="pe-save" data-id="' + sale.id + '">حفظ تعديل الفاتورة</button>' +
       '<button class="ghost" data-act="pe-close">إلغاء</button></div></div>';
@@ -6198,6 +6204,8 @@ function traderMenuHTML(){
     '<button class="secondary" data-act="tr-collect">' + (m.kind === 'cust' ? 'طرح مبلغ (تحصيل)' : 'طرح مبلغ (دفعة للمورد)') + '</button>' +
     (amOwner() ? '<button class="secondary" data-act="tr-debt">إضافة مبلغ (مديونية)</button>' : '') +
     '<button class="secondary" data-act="tr-statement">' + (m.kind === 'cust' ? 'كشف حساب' : 'كشف المورد') + '</button>' +
+    (m.kind === 'cust' ? (function(){ var _c = custOf(m.id); var _n = _c ? custSpecialCount(_c) : 0;
+        return '<button class="secondary" data-act="tr-prices">أسعار خاصة للعميل ده' + (_n ? ' (' + qty(_n) + ')' : '') + '</button>'; })() : '') +
     (amOwner() ? '<button class="secondary tr-delete" data-act="tr-del">حذف</button>' : '') + '</div>';
   if(ui.trForm){
     var fm = ui.trForm;
@@ -7635,6 +7643,7 @@ document.addEventListener('click', function(ev){
     var peSale = db.sales.filter(function(x){ return x.id === id; })[0];
     if(peSale && (amOwner() || saleIsMine(peSale))){ peOpen(peSale); ui.screen = 'paidit'; render(); }
   }
+  else if(act === 'pe-method'){ var _pmv = el.getAttribute('data-val'); ui.peMethod = (_pmv === 'vf' || _pmv === 'insta') ? _pmv : 'cash'; render(); }
   else if(act === 'pe-close'){ ui.peId = null; ui.peDraft = null; render(); }
   else if(act === 'pe-line-del'){
     if(!peAllowed() || !ui.peDraft) return;
@@ -7690,13 +7699,15 @@ document.addEventListener('click', function(ev){
       if(p.saleId === peS.id){ if(window.SYNC && window.SYNC.del) window.SYNC.del('payments', p.id); return false; }
       return true;
     });
-    if(peV > 0){ var peP = {id:uid('pay'), customerId:peS.customerId, at:new Date().toISOString(), amount:peV, saleId:peS.id, rep:repName(), repUid:myUid(), updatedAt:Date.now()};
+    if(peV > 0){ var peP = {id:uid('pay'), customerId:peS.customerId, at:new Date().toISOString(), amount:peV, saleId:peS.id,
+        method:((ui.peMethod === 'vf' || ui.peMethod === 'insta') ? ui.peMethod : 'cash'), rep:repName(), repUid:myUid(), updatedAt:Date.now()};
       db.payments.push(peP); syncRec('payments', peP); }
     if(peBp.length) peS.belowPrice = peBp; else if(peS.belowPrice) delete peS.belowPrice;
     peS.paid = peV; peS.editedAt = new Date().toISOString(); peS.updatedAt = Date.now(); syncRec('sales', peS); saveDB();
     ui.saleAck = null;
-    ui.peMsg = 'اتحدّثت فاتورة #' + saleNo(peS) + ': الإجمالي ' + money(peS.total) + '، المدفوع ' + money(peV) + '.';
-    ui.peId = null; ui.peDraft = null; render();
+    ui.peMsg = 'اتحدّثت فاتورة #' + saleNo(peS) + ': الإجمالي ' + money(peS.total) + '، المدفوع ' + money(peV) +
+      (peV > 0 ? ' (' + payMethodLabel(ui.peMethod || 'cash') + ')' : '') + '.';
+    ui.peId = null; ui.peDraft = null; ui.peMethod = null; render();
   }
   else if(act === 'new-product'){
     if(!amOwner()) return; ui.editing = 'new'; ui.screen='store'; render(); }
@@ -7934,6 +7945,7 @@ document.addEventListener('click', function(ev){
     } else render();
   }
   else if(act === 'open-customer'){ ui.openCustomer = id; ui.paying = null; ui.cpFor = null; ui.cpProduct = null; ui.cpQuery = ''; ui.cpMsg = ''; render(); }
+  else if(act === 'tr-prices'){ var _tc = custOf(ui.tradeMenu && ui.tradeMenu.id); if(_tc){ ui.cpFor = _tc.id; ui.cpProduct = null; ui.cpQuery = ''; ui.cpMsg = ''; } render(); }
   else if(act === 'open-cust-prices'){ ui.cpFor = id; ui.cpProduct = null; ui.cpQuery = ''; ui.cpMsg = ''; render(); }
   else if(act === 'close-cust-prices'){ ui.cpFor = null; ui.cpProduct = null; ui.cpMsg = ''; render(); }
   else if(act === 'cp-back'){ ui.cpProduct = null; ui.cpMsg = ''; render(); }
@@ -8988,7 +9000,8 @@ document.addEventListener('input', function(ev){
     var ptEl = document.getElementById('pe-total'); if(ptEl) ptEl.textContent = money(peDraftTotal());
     var row = el.closest('.sline'); if(row && pl){ var sm = row.querySelector('.sl-sum'); if(sm) sm.textContent = money(num(pl.price) * num(pl.qty)); }
   }
-  else if(act === 'pe-paid'){ if(ui.peDraft){ var pv = parseNum(el.value); ui.peDraft.paid = pv >= 0 ? pv : 0; } }
+  else if(act === 'pe-paid'){ if(ui.peDraft){ var pv = parseNum(el.value); ui.peDraft.paid = pv >= 0 ? pv : 0;
+      var _pmBox = document.getElementById('pe-methods'); if(_pmBox) _pmBox.style.display = (pv > 0 ? '' : 'none'); } }
   else if(act === 'ret-qty'){
     var rS = db.sales.filter(function(x){ return x.id === ui.retSaleId; })[0];
     if(!rS) return;
@@ -9193,8 +9206,10 @@ function nudgeRepaint(){
 }
 function sheetOpenNow(){ return !!(ui.tradeMenu || ui.newTrader || ui.openCustomer || ui.editing || ui.deleting || ui.openDebt || ui.assignId || ui.creatingCustomer); }
 /* محتوى اللوحة الحالية */
+function custOf(id){ return db.customers.filter(function(x){ return String(x.id) === String(id); })[0] || null; }
 function sheetHTML(){
   if(ui.newTrader) return newTraderForm();
+  if(ui.cpFor){ var _cp = custOf(ui.cpFor); if(_cp) return custPricesPanel(_cp); }
   if(ui.tradeMenu) return traderMenuHTML();
   if(ui.openCustomer) return customerPanel(ui.openCustomer);
   if(ui.editing) return productPanel();
@@ -9220,6 +9235,7 @@ function renderSheet(){
   document.documentElement.classList.add('sheet-open');
 }
 function closeSheet(){
+  ui.cpFor = null; ui.cpProduct = null; ui.cpMsg = '';
   var did = false;
   if(ui.tradeMenu){ ui.tradeMenu = null; ui.trForm = null; ui.trDel = null; did = true; }
   if(ui.newTrader){ ui.newTrader = null; did = true; }
