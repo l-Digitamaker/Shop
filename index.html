@@ -199,6 +199,7 @@ table.sh-lines.st6 th:nth-child(4),table.sh-lines.st6 td:nth-child(4){width:16%}
 table.sh-lines.st6 th:nth-child(5),table.sh-lines.st6 td:nth-child(5){width:17%}
 table.sh-lines.st6 th:nth-child(6),table.sh-lines.st6 td:nth-child(6){width:17%}
 table.sh-lines .adnote{display:block;white-space:normal;font-size:.85em;line-height:1.2;opacity:.85}
+table.sh-lines.st6 td:last-child{white-space:normal;line-height:1.25;font-size:.88em;word-break:break-word}
 .sh-stsum{margin:6px 0 0}
 .sh-stsum .sh-tot{padding:1px 0}
 .sh-stsum .sh-tot span:first-child{color:#111}
@@ -1168,7 +1169,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v99';
+var APP_BUILD = 'v105';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -3161,8 +3162,10 @@ function curMix(){
   return ui.payMix;
 }
 function recordPayment(customerId, amount, saleId, method){
+  var _before = customerId ? balance(customerId) : 0;
   var pm = {id:uid('pay'), customerId:customerId, at:new Date().toISOString(),
             amount:Math.round(amount*100)/100, method:(method === 'vf' || method === 'insta') ? method : 'cash',
+            before:Math.round(_before*100)/100, after:Math.round((_before - num(amount))*100)/100,
             rep:repName(), repUid:myUid(), updatedAt:Date.now()};
   if(saleId) pm.saleId = saleId;
   db.payments.push(pm); syncRec('payments', pm);
@@ -3175,8 +3178,11 @@ function debtPayPanel(id){
   return '<div class="panel"><div class="head"><b>دفعة من ' + esc(c.name) + '</b>' +
     '<button class="close" data-act="close-debt" aria-label="إغلاق">×</button></div>' +
     '<p class="note">' + (b > 0 ? 'عليه دلوقتي <b>' + money(b) + '</b>. اكتب اللي دفعه وهيتخصم من المديونية على طول.' : 'حسابه مسدد بالكامل.') + '</p>' +
+    '<div class="trtot" style="margin:0 0 10px"><div class="line"><span>الحساب قبل التحصيل</span><b>' + money(Math.max(0, b)) + '</b></div>' +
+    '<div class="line"><span>المدفوع</span><b id="pay-paid">' + money(0) + '</b></div>' +
+    '<div class="line big"><span>الباقي بعد التحصيل</span><b id="pay-after">' + money(Math.max(0, b)) + '</b></div></div>' +
     '<label class="field"><span>المبلغ اللي دفعه (ج.م)</span>' +
-    '<input type="text" class="num" inputmode="decimal" id="pay-amount" value="' + (b > 0 ? Math.round(b*100)/100 : '') + '"></label>' +
+    '<input type="text" class="num" inputmode="decimal" id="pay-amount" data-act="debt-amount" value="' + (b > 0 ? Math.round(b*100)/100 : '') + '"></label>' +
     '<div class="field"><span>دفع بإيه؟</span><div class="chips">' +
       PAY_METHODS.map(function(x){ return chip('pay-method', x.id, x.label, (ui.payMethod || 'cash') === x.id); }).join('') +
     '</div></div>' +
@@ -3711,6 +3717,7 @@ function customerPanel(id){
   if(ui.custMsg) { var _cm = ui.custMsg; ui.custMsg = ''; }
   var _custMsgHtml = _cm ? '<p class="banner ok">' + esc(_cm) + '</p>' : '';
   var b = balance(c.id);
+  var _debt = Math.max(0, Math.round(b * 100) / 100);
   var hist = db.sales.filter(function(s){ return s.customerId === c.id && !isReturn(s); }).map(function(s){
       return {id:s.id, saleId:s.id, at:s.at, label:'فاتورة' + (s.kind === 'wholesale' ? ' جملة' : '') + ' #' + saleNo(s) + ' · ' + qty(s.lines.reduce(function(a,l){ return a + (l.unit === 'carton' ? l.qty * (l.per || 50) : l.qty); },0)) + ' خرطوشة', amount:s.total, credit:false};
     }).concat(db.sales.filter(function(r){ return isReturn(r) && r.customerId === c.id; }).map(function(r){
@@ -3842,7 +3849,7 @@ function mixSheetRows(mix){
 }
 function saleSheet(sale){
   var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
-  var paidNow = salePaid(sale);
+  var paidNow = payMixOfSale(sale.id).total > 0 ? payMixOfSale(sale.id).total : salePaid(sale);
   var left = c ? balance(c.id) : (sale.total - paidNow);
   var out = '<div class="sheet s' + ui.printSize + '">' + sheetHead(sale.kind === 'wholesale' ? 'فاتورة جملة' : 'فاتورة بيع') +
     '<div class="sh-meta">' +
@@ -3868,9 +3875,11 @@ function saleSheet(sale){
     '<div class="sh-tot"><span>إجمالي الكمية</span><span>' + qty(Math.round(sheetUnits * 100) / 100) + ' خرطوشة</span></div>' +
     (num(sale.discount) > 0 ? '<div class="sh-tot"><span>خصم</span><span>-' + money(sale.discount) + '</span></div>' : '') +
     '<div class="sh-tot big"><span>الإجمالي</span><span>' + money(sale.total) + '</span></div>' +
-    '<div class="sh-tot"><span>دفع مع الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
-    '<div class="sh-tot"><span>الباقي الأجل على العميل</span><span>' + money(Math.max(0, left)) + '</span></div>' +
-    '<div class="sh-foot" style="text-align:start;margin-top:0">ده رصيد الحساب كله (فواتير قديمة + الفاتورة دي)، مش الفاتورة دي لوحدها.</div>' +
+    '<div class="sh-tot"><span>المدفوع على الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
+    '<div class="sh-tot"><span>الباقي أجل على الفاتورة</span><span>' + money(Math.max(0, num(sale.total) - paidNow)) + '</span></div>' +
+    '<div class="sh-sep"></div>' +
+    '<div class="sh-tot"><span>إجمالي الأجل على العميل</span><span>' + money(Math.max(0, left)) + '</span></div>' +
+    '<div class="sh-foot" style="text-align:start;margin-top:0">«إجمالي الأجل على العميل» = رصيد الحساب كله (فواتير قديمة + الفاتورة دي)، مش الفاتورة دي لوحدها.</div>' +
     '<div class="sh-sep"></div>' +
     '<div class="sh-foot">شكراً لتعاملكم معنا · البيع لمن هم فوق 18 سنة</div>' +
     (slipFootLine() ? '<div class="sh-foot">' + esc(slipFootLine()) + '</div>' : '') +
@@ -4322,19 +4331,23 @@ function statementData(c, from, to){
   db.sales.forEach(function(s){
     if(s.customerId !== c.id || !inR(s.at)) return;
     if(isReturn(s)) rows.push({kind:'return', at:s.at, no:num(s.retNo), amount:-Math.abs(num(s.total))});
-    else rows.push({kind:'invoice', at:s.at, no:saleNo(s), amount:num(s.total)});
+    else rows.push({kind:'invoice', at:s.at, no:saleNo(s), amount:num(s.total), paid:payMixOfSale(s.id).total});
   });
   db.payments.forEach(function(p){
     if(p.customerId !== c.id || !inR(p.at)) return;
-    rows.push({kind:'pay', at:p.at, no:'', amount:num(p.amount)});
+    rows.push({kind:'pay', at:p.at, no:'', amount:num(p.amount),
+               before:(p.before === undefined ? null : num(p.before)), after:(p.after === undefined ? null : num(p.after))});
   });
   custAdjusts(c).forEach(function(x){
     if(!inR(x.at)) return;
     rows.push({kind:'adjust', at:x.at, no:'', amount:num(x.amount), reason:String(x.reason||''), by:String(x.by||'')});
   });
+  /* الترتيب: الأقدم فوق والأحدث تحت (تصاعدي) — ولو نفس الوقت: الفاتورة قبل التحصيل، وبالرقم */
   rows.sort(function(a, b){
-    if(String(a.at) === String(b.at)) return a.kind === 'invoice' ? -1 : 1;
-    return String(a.at) < String(b.at) ? -1 : 1;
+    if(String(a.at) !== String(b.at)) return String(a.at) < String(b.at) ? -1 : 1;
+    var ka = (a.kind === 'pay') ? 1 : 0, kb = (b.kind === 'pay') ? 1 : 0;
+    if(ka !== kb) return ka - kb;
+    return num(a.no) - num(b.no);
   });
   var run = 0, inv = 0, pay = 0, ret = 0, adj = 0;
   rows.forEach(function(r){
@@ -4343,6 +4356,10 @@ function statementData(c, from, to){
     else if(r.kind === 'adjust'){ run += r.amount; adj += r.amount; }
     else { run += r.amount; ret += Math.abs(r.amount); }
     r.run = Math.round(run * 100) / 100;
+    if(r.kind === 'pay' || r.kind === 'adjust'){
+      if(r.before === null || r.before === undefined) r.before = Math.round((r.run + (r.kind === 'pay' ? r.amount : -r.amount)) * 100) / 100;
+      if(r.after === null || r.after === undefined) r.after = Math.round((r.before + (r.kind === 'pay' ? -r.amount : r.amount)) * 100) / 100;
+    }
   });
   return {rows:rows, inv:Math.round(inv*100)/100, pay:Math.round(pay*100)/100,
           ret:Math.round(ret*100)/100, adj:Math.round(adj*100)/100,
@@ -4365,24 +4382,30 @@ function statementSheet(c){
       '<div><span>إلى:</span><b class="ltr">' + dmy(d.to) + '</b></div>' +
     '</div>' +
     '<table class="sh-lines st6"><thead><tr>' +
-      '<th>الرقم</th><th class="n">التاريخ</th><th>الحركة</th><th class="n">حساب</th><th class="n">المدفوع</th><th class="n">البيان</th>' +
+      '<th>الرقم</th><th class="n">التاريخ</th><th class="n">الحساب</th><th class="n">المدفوع</th><th class="n">الباقي</th>' +
     '</tr></thead><tbody>';
   if(!d.rows.length){
-    out += '<tr><td colspan="6">مفيش حركات في الفترة دي</td></tr>';
+    out += '<tr><td colspan="5">مفيش حركات في الفترة دي</td></tr>';
   }
   var seq = 0;
   d.rows.forEach(function(r){
     seq++;
     var numCol = (r.kind === 'pay' || r.kind === 'adjust') ? qty(seq) : qty(r.no);
-    var kindTxt = r.kind === 'invoice' ? 'فاتورة' : (r.kind === 'pay' ? 'تحصيل' : (r.kind === 'adjust' ? 'تعديل رصيد' : 'مرتجع'));
-    var calcCol = r.kind === 'invoice' ? '0' : cash(r.run);
-    var paidCol = r.kind === 'pay' ? cash(r.amount) : '0';
-    var bayan = r.kind === 'invoice' ? (cash(r.amount) + '*') : (r.kind === 'pay' ? 'وصل' :
-      (r.kind === 'adjust' ? ((r.amount > 0 ? '+ ' : '− ') + cash(Math.abs(r.amount)))
-                           : ('− ' + cash(Math.abs(r.amount)))));
-    out += '<tr><td class="n">' + numCol + '</td><td class="n">' + dmy(dayKey(r.at)) + '</td>' +
-      '<td>' + kindTxt + '</td><td class="n">' + calcCol + '</td><td class="n">' + paidCol + '</td>' +
-      '<td class="n">' + bayan + '</td></tr>';
+    var vCalc, vPaid, vLeft;
+    if(r.kind === 'invoice'){
+      vCalc = num(r.amount); vPaid = num(r.paid); vLeft = Math.max(0, Math.round((vCalc - vPaid) * 100) / 100);
+    } else if(r.kind === 'pay'){
+      vCalc = num(r.before); vPaid = num(r.amount); vLeft = num(r.after);
+    } else if(r.kind === 'adjust'){
+      vCalc = num(r.before);
+      vPaid = r.amount < 0 ? Math.abs(num(r.amount)) : 0;
+      vLeft = num(r.after);
+    } else {
+      vCalc = 0; vPaid = Math.abs(num(r.amount)); vLeft = num(r.run);
+    }
+    out += '<tr><td class="n">' + numCol + '</td><td class="n">' + dmy(dayKey(r.at)).slice(0, 5) + '</td>' +
+      '<td class="n">' + cash(vCalc) + '</td><td class="n">' + cash(vPaid) + '</td>' +
+      '<td class="n">' + cash(vLeft) + '</td></tr>';
   });
   out += '</tbody></table>';
   adjNoteLines(d).forEach(function(t){ out += '<div class="sh-legend">' + esc(t) + '</div>'; });
@@ -4394,8 +4417,6 @@ function statementSheet(c){
       '<div class="sh-tot"><span>إجمالي المرتجعات</span><span>' + cash(d.ret) + '</span></div>' +
       (Math.abs(num(d.adj)) > 0.004 ? '<div class="sh-tot"><span>تعديلات الرصيد</span><span>' + cash(d.adj) + '</span></div>' : '') +
     '</div>' +
-    '<div class="sh-legend">* إجمالي الفاتورة</div>' +
-    '<div class="sh-legend">** مصاريف اضافية</div>' +
     (slipFootLine() ? '<div class="sh-foot">' + esc(slipFootLine()) + '</div>' : '') +
     '</div>';
   return out;
@@ -4906,6 +4927,22 @@ function payDialog(sum, c){
   return out + '</div>';
 }
 
+/* إجمالي الأجل على كل العملاء — بيتعرض في الرئيسية */
+function totalDebt(){
+  var total = 0, n = 0;
+  (db.customers || []).forEach(function(c){
+    var b = balance(c.id);
+    if(b > 0.005){ total += b; n++; }
+  });
+  return {total:Math.round(total * 100) / 100, count:n};
+}
+function totalDebtCard(){
+  var t = totalDebt();
+  if(!(t.total > 0.005)) return '';
+  return '<button class="homebtn" data-screen="traders" style="margin:0 0 10px">' +
+    '<span class="hl">الأجل على العملاء<br><span style="font-weight:600;font-size:13px">' + qty(t.count) + ' عميل عليهم فلوس</span></span>' +
+    '<b style="font-size:18px;white-space:nowrap">' + money(t.total) + '</b></button>';
+}
 /* الرئيسية: قائمة أزرار كبيرة بنفس تفاصيل البرنامج الحالي */
 function homeBtn(label, icon, attrs){
   return '<button class="homebtn" ' + attrs + '><span class="hl">' + label + '</span>' +
@@ -4997,6 +5034,7 @@ function viewHome(){
       '<button class="ghost" data-act="open-invoice" data-id="' + ui.done.saleId + '">طباعة</button></div>';
   }
   out += daySummaryCard();
+  out += totalDebtCard();
   if(amOwner() && !lowHiddenToday()){
     var lwHome = lowStock();
     if(lwHome.out.length || lwHome.low.length){
@@ -6198,7 +6236,8 @@ function traderMenuHTML(){
   if(!row) return '';
   var out = '<div class="panel" style="background:var(--raised)"><div class="head"><b>' + esc(row.name) + '</b>' +
     '<button class="close" data-act="tr-close" aria-label="إغلاق">×</button></div>' +
-    '<p class="note" style="margin:0 0 8px">الحساب الحالي <b>' + money(row.bal) + '</b> · ' + traderTypeLabel(row.type) + '</p>';
+    '<p class="note" style="margin:0 0 8px">الحساب الحالي <b>' + money(row.bal) + '</b> · ' + traderTypeLabel(row.type) + '</p>' +
+    (m.kind === 'cust' ? '<p class="note" style="margin:0 0 8px">إجمالي الأجل على العميل: <b>' + money(Math.max(0, row.bal)) + '</b></p>' : '');
   out += '<div class="tr-menu-actions">' +
     '<button class="secondary" data-act="tr-edit">' + (m.kind === 'cust' ? 'تعديل الاسم والحساب' : 'تعديل بيانات المورد') + '</button>' +
     '<button class="secondary" data-act="tr-collect">' + (m.kind === 'cust' ? 'طرح مبلغ (تحصيل)' : 'طرح مبلغ (دفعة للمورد)') + '</button>' +
@@ -6215,7 +6254,12 @@ function traderMenuHTML(){
       out += '<label class="field"><span>الاسم</span><input type="text" id="tr-name" value="' + esc(row.name) + '"></label>' +
         '<label class="field"><span>الرقم</span><input type="text" class="num" inputmode="tel" id="tr-phone" value="' + esc(row.phone) + '"></label>';
     } else {
-      out += '<label class="field"><span>المبلغ (ج.م)</span><input type="text" class="num" inputmode="decimal" id="tr-amount" placeholder="0"></label>' +
+      if(fm.mode === 'pay' && m.kind === 'cust'){
+        out += '<div class="trtot" style="margin:0 0 10px"><div class="line"><span>الحساب قبل التحصيل</span><b>' + money(Math.max(0, row.bal)) + '</b></div>' +
+          '<div class="line"><span>المدفوع</span><b id="tr-paid">' + money(0) + '</b></div>' +
+          '<div class="line big"><span>الباقي بعد التحصيل</span><b id="tr-after">' + money(Math.max(0, row.bal)) + '</b></div></div>';
+      }
+      out += '<label class="field"><span>المبلغ (ج.م)</span><input type="text" class="num" inputmode="decimal" id="tr-amount" data-act="tr-amount" placeholder="0"></label>' +
         '<label class="field"><span>السبب / البيان</span><input type="text" id="tr-note" maxlength="60" placeholder="' +
           (fm.mode === 'pay' ? 'مثال: دفعة نقدية للمورد' : 'مثال: رصيد افتتاحي') + '"></label>';
     }
@@ -6897,7 +6941,7 @@ function escposTextFromLines(lines, codePage){
 }
 function receiptTextLines(sale){
   var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
-  var paidNow = salePaid(sale);
+  var paidNow = payMixOfSale(sale.id).total > 0 ? payMixOfSale(sale.id).total : salePaid(sale);
   var invCredit = Math.max(0, num(sale.total) - paidNow);
   var balNow = c ? balance(c.id) : 0;
   var balBefore = c ? (balNow - invCredit) : 0;
@@ -7203,7 +7247,7 @@ function docGrid(doc, cols, rows, px){
 function drawInvoiceReceipt(sale){
   var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
   var doc = receiptDoc(bt.width);
-  var paidNow = salePaid(sale);
+  var paidNow = payMixOfSale(sale.id).total > 0 ? payMixOfSale(sale.id).total : salePaid(sale);
   var invCredit = Math.max(0, num(sale.total) - paidNow);
   var balNow = c ? balance(c.id) : 0;
   var balBefore = c ? Math.round((balNow - invCredit) * 100) / 100 : 0;
@@ -7252,7 +7296,7 @@ function drawInvoiceReceipt(sale){
   trows.push({cells:['إجمالي الفاتورة', cash(sale.total)], px:24});
   if(num(sale.discount) > 0) trows.push({cells:['الخصم', '-' + cash(sale.discount)], px:22});
   trows.push({cells:['المدفوع', cash(paidNow)], px:22});
-  if(isCredit) trows.push({cells:['المتبقي من الفاتورة', cash(invCredit)], px:24, bold:true});
+  trows.push({cells:['الباقي أجل على الفاتورة', cash(invCredit)], px:24, bold:true});
   docGrid(doc, tcols, trows, 24);
 
   /* رصيد سابق + إجمالي الأجل — للحسابات الآجلة بس */
@@ -7302,22 +7346,28 @@ function drawStatementReceipt(c){
   docMeta(doc, 'من:', dmy(d.from), 21, 'ltr');
   docMeta(doc, 'إلى:', dmy(d.to), 21, 'ltr');
   docSep(doc);
-  var cols = [{frac:0.12, align:'center', dir:'ltr'}, {frac:0.19, align:'center', dir:'ltr'},
-              {frac:0.17, align:'center', dir:'rtl'}, {frac:0.16, align:'center', dir:'ltr'},
-              {frac:0.17, align:'center', dir:'ltr'}, {frac:0.19, align:'center', dir:'ltr'}];
-  var rows = [{cells:['الرقم', 'التاريخ', 'الحركة', 'حساب', 'المدفوع', 'البيان'], bold:true, px:18}];
-  if(!d.rows.length) rows.push({cells:['—', '—', 'مفيش حركات', '', '', ''], px:18});
+  var cols = [{frac:0.14, align:'center', dir:'ltr'}, {frac:0.18, align:'center', dir:'ltr'},
+              {frac:0.23, align:'center', dir:'ltr'}, {frac:0.22, align:'center', dir:'ltr'},
+              {frac:0.23, align:'center', dir:'ltr'}];
+  var rows = [{cells:['الرقم', 'التاريخ', 'الحساب', 'المدفوع', 'الباقي'], bold:true, px:18}];
+  if(!d.rows.length) rows.push({cells:['—', '—', 'مفيش حركات', '', ''], px:18});
   var seq = 0;
   d.rows.forEach(function(r){
     seq++;
     var numCol = (r.kind === 'pay' || r.kind === 'adjust') ? qty(seq) : qty(r.no);
-    var kindTxt = r.kind === 'invoice' ? 'فاتورة' : (r.kind === 'pay' ? 'تحصيل' : (r.kind === 'adjust' ? 'تعديل رصيد' : 'مرتجع'));
-    var calcCol = r.kind === 'invoice' ? '0' : cash(r.run);
-    var paidCol = r.kind === 'pay' ? cash(r.amount) : '0';
-    var bayan = r.kind === 'invoice' ? (cash(r.amount) + '*') : (r.kind === 'pay' ? 'وصل' :
-      (r.kind === 'adjust' ? ((r.amount > 0 ? '+' : '−') + cash(Math.abs(r.amount)))
-                           : ('−' + cash(Math.abs(r.amount)))));
-    rows.push({cells:[numCol, dmy(dayKey(r.at)), kindTxt, calcCol, paidCol, bayan], px:18});
+    var vCalc, vPaid, vLeft;
+    if(r.kind === 'invoice'){
+      vCalc = num(r.amount); vPaid = num(r.paid); vLeft = Math.max(0, Math.round((vCalc - vPaid) * 100) / 100);
+    } else if(r.kind === 'pay'){
+      vCalc = num(r.before); vPaid = num(r.amount); vLeft = num(r.after);
+    } else if(r.kind === 'adjust'){
+      vCalc = num(r.before);
+      vPaid = r.amount < 0 ? Math.abs(num(r.amount)) : 0;
+      vLeft = num(r.after);
+    } else {
+      vCalc = 0; vPaid = Math.abs(num(r.amount)); vLeft = num(r.run);
+    }
+    rows.push({cells:[numCol, dmy(dayKey(r.at)).slice(0,5), cash(vCalc), cash(vPaid), cash(vLeft)], px:18});
   });
   docGrid(doc, cols, rows, 18);
   adjNoteLines(d).forEach(function(t){ docCenter(doc, t, 16, '400'); });
@@ -7603,10 +7653,12 @@ document.addEventListener('click', function(ev){
     if(!amt || amt <= 0){ showErr('pay-err','اكتب المبلغ اللي دفعه.'); return; }
     var dc = db.customers.filter(function(x){ return x.id === id; })[0];
     if(!dc) return;
+    var _bef = balance(dc.id);
     recordPayment(dc.id, amt, null, ui.payMethod || 'cash');
     var left = balance(dc.id);
-    ui.debtMsg = 'اتسجلت دفعة ' + money(amt) + ' من ' + dc.name + ' · ' +
-      (left > 0.005 ? 'الباقي عليه ' + money(left) : (left < -0.005 ? 'بقى ليه ' + money(-left) : 'حسابه بقى مسدد'));
+    ui.debtMsg = 'اتسجلت دفعة ' + money(amt) + ' من ' + dc.name + ' · كان عليه ' + money(Math.max(0, _bef)) +
+      ' · بقى عليه ' + money(Math.max(0, left)) + ' · ' + payMethodLabel(ui.payMethod || 'cash') +
+      (left > 0.005 ? '' : ' · حسابه بقى مسدد');
     ui.openDebt = null; saveDB(); render();
   }
   else if(act === 'sale-paid-full'){ ui.salePaid = null; ui.payMix = null; render(); }
@@ -8993,12 +9045,28 @@ document.addEventListener('input', function(ev){
   var act = el.getAttribute && el.getAttribute('data-act');
   if(act === 'store-query'){ ui.storeQuery = el.value; var pos = el.selectionStart; app.innerHTML = viewStore(); var again = app.querySelector('[data-act="store-query"]'); if(again){ again.focus(); again.setSelectionRange(pos,pos); } }
   else if(act === 'bt-query'){ ui.btQuery = el.value; }
+  else if(act === 'tr-amount'){
+    var _tv = parseNum(el.value); if(!(_tv > 0)) _tv = 0;
+    var _tm = ui.tradeMenu;
+    var _trow = _tm ? traderRows().filter(function(r){ return r.kind === _tm.kind && String(r.id) === String(_tm.id); })[0] : null;
+    var _tb = _trow ? _trow.bal : 0;
+    var _tp = document.getElementById('tr-paid'), _ta = document.getElementById('tr-after');
+    if(_tp) _tp.textContent = money(_tv);
+    if(_ta) _ta.textContent = money(Math.max(0, Math.round((_tb - _tv) * 100) / 100));
+  }
   else if(act === 'pe-qty' || act === 'pe-price'){
     if(!peAllowed() || !ui.peDraft) return;
     var pl = ui.peDraft.lines[parseInt(el.getAttribute('data-id'), 10)];
     if(pl){ var nv2 = parseNum(el.value); if(act === 'pe-qty') pl.qty = nv2 > 0 ? nv2 : 0; else pl.price = nv2 >= 0 ? nv2 : 0; }
     var ptEl = document.getElementById('pe-total'); if(ptEl) ptEl.textContent = money(peDraftTotal());
     var row = el.closest('.sline'); if(row && pl){ var sm = row.querySelector('.sl-sum'); if(sm) sm.textContent = money(num(pl.price) * num(pl.qty)); }
+  }
+  else if(act === 'debt-amount'){
+    var _dv = parseNum(el.value); if(!(_dv > 0)) _dv = 0;
+    var _db2 = ui.openDebt ? balance(ui.openDebt) : 0;
+    var _pa = document.getElementById('pay-paid'), _pb = document.getElementById('pay-after');
+    if(_pa) _pa.textContent = money(_dv);
+    if(_pb) _pb.textContent = money(Math.max(0, Math.round((_db2 - _dv) * 100) / 100));
   }
   else if(act === 'pe-paid'){ if(ui.peDraft){ var pv = parseNum(el.value); ui.peDraft.paid = pv >= 0 ? pv : 0;
       var _pmBox = document.getElementById('pe-methods'); if(_pmBox) _pmBox.style.display = (pv > 0 ? '' : 'none'); } }
