@@ -1,6 +1,6 @@
-const C = 'shop-shell-v87';
+const C = 'shop-shell-v88';
 const ASSETS = ['./', './index.html', './manifest.json', './fb.js', './fb-config.js', './sync.js',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/apple-touch-icon.png'];
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
 /* التثبيت: بنجيب كل الملفات من الشبكة (cache:'reload') عشان نتخطى كاش المتصفح */
 self.addEventListener('install', (e) => {

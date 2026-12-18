@@ -10,9 +10,10 @@
 <meta name="theme-color" content="#f4f2fa">
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="إدارة المحل">
-<title>إدارة المحل</title>
+<meta name="apple-mobile-web-app-title" content="Tally">
+<title>Tally</title>
 <style>
 :root{
   --ink:#251f21; --ink2:#585254; --ink3:#8b8587; --ink4:#c0bebf;
@@ -949,7 +950,7 @@ table.linestbl .qtyin{width:26px}
 <body>
 <div class="wrap">
   <header class="topbar">
-  <div class="tbrow"><h1>إدارة المحل</h1><p class="fact" id="fact"></p></div>
+  <div class="tbrow"><h1>Tally</h1><p class="fact" id="fact"></p></div>
   </header>
   <nav id="nav" aria-label="أقسام البرنامج">
     <button data-screen="home"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.5V20h11v-9.5"/></svg><span class="nt">الرئيسية</span></button>
@@ -1155,7 +1156,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v87';
+var APP_BUILD = 'v88';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
