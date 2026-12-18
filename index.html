@@ -2,9 +2,6 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<!-- This site is hosted on Netlify. Anyone can build and deploy a site
-     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=9ffbc109-01d4-4046-8571-d730ddc29be9
-     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#f4f2fa">
@@ -1156,7 +1153,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v88';
+var APP_BUILD = 'v89';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1566,6 +1563,24 @@ function isStandalone(){
   return false;
 }
 /* التطبيق المثبّت (TWA) بيفتح كروم نفسه من جوه، فمش محتاج «افتح في كروم» */
+/* جوه تطبيق أندرويد الملفات بتتخدم من سيرفر محلي جوه التطبيق، فالعنوان بيطلع localhost
+   وده مش لينك ينفع حد يفتحه. أي لينك بيتعرض للمستخدم لازم يبقى رابط الموقع الحقيقي. */
+function nativeApp(){
+  try{
+    var C = window.Capacitor;
+    if(C && typeof C.isNativePlatform === 'function') return !!C.isNativePlatform();
+    if(C && typeof C.getPlatform === 'function') return C.getPlatform() !== 'web';
+  }catch(e){}
+  return false;
+}
+var SITE_URL = 'https://l-digitamaker.github.io/Shop/';
+function publicUrl(){
+  var u = '';
+  try{ u = location.href.split('#')[0]; }catch(e){}
+  if(!/^https?:\/\//i.test(u)) return SITE_URL;
+  if(/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(u)) return SITE_URL;
+  return u;
+}
 function installedApp(){
   try{
     if(isStandalone()) return true;
@@ -1576,7 +1591,7 @@ function installedApp(){
 }
 function needChrome(){ return /Android/i.test(navigator.userAgent || '') && !btSupported() && !installedApp(); }
 function chromeIntent(){
-  var u = location.href.split('#')[0];
+  var u = publicUrl();
   var m = /^https?:\/\/(.+)$/.exec(u);
   if(/Android/i.test(navigator.userAgent || '') && m) return 'intent://' + m[1] + '#Intent;scheme=https;package=com.android.chrome;end';
   return u;
@@ -1588,8 +1603,8 @@ var _printTry = 0;
 
 /* زرار واحد بيفتح كروم، وتحته اللينك نفسه للنسخ لو الأبلكيشن منع الفتح */
 function chromeButton(label){
-  if(installedApp()) return '';
-  var u = location.href.split('#')[0];
+  if(installedApp() || nativeApp()) return '';
+  var u = publicUrl();
   return '<div class="actions"><a class="btn" href="' + esc(chromeIntent()) + '">' + esc(label || 'افتح في كروم') + '</a></div>' +
     '<p class="note">لو مفتحش، انسخ اللينك ده والصقه في كروم:<input class="copyin" readonly value="' + esc(u) + '" onclick="this.select()"></p>';
 }
@@ -1600,6 +1615,20 @@ function chromeHintHTML(){
     chromeButton('افتح في كروم') + '</div>';
 }
 function printHintHTML(){
+  if(nativeApp()){
+    var hasBt = btSupported();
+    var savedName = bt.name || bt.deviceId || '';
+    return '<div class="panel" style="margin:8px 0 12px">' +
+      '<div class="head"><b>الطباعة من قايمة المتصفح مش في التطبيق</b><button class="close" data-act="print-hint-close" aria-label="إغلاق">×</button></div>' +
+      '<p class="note" style="margin:0 0 8px">التطبيق مافيهوش قايمة طباعة زي كروم، فالطباعة بتمشي على الطابعة الحرارية بالبلوتوث بس.' +
+      (hasBt
+        ? (savedName
+          ? ' الطابعة المسجلة: <b>' + esc(savedName) + '</b>' + (btConnected() ? ' (متوصلة)' : ' (مش متوصلة دلوقتي)') + '.'
+          : ' مفيش طابعة مسجلة لسه — دوس «إعدادات الطابعة» واختار طابعتك مرة واحدة.')
+        : '') + '</p>' +
+      '<div class="actions">' + (hasBt ? '<button class="primary" data-act="print-hint-bt">' + (savedName ? 'اطبع على الطابعة' : 'إعدادات الطابعة') + '</button>' : '') +
+      '<button class="ghost" data-act="print-hint-close">تمام</button></div></div>';
+  }
   return '<div class="panel" style="margin:8px 0 12px">' +
     '<div class="head"><b>قايمة الطباعة مفتحتش</b><button class="close" data-act="print-hint-close" aria-label="إغلاق">×</button></div>' +
     '<p class="note" style="margin:0 0 8px">' + (installedApp()
@@ -1614,6 +1643,8 @@ function printHintHTML(){
 /* بنادي الطباعة، وبنشوف إذا المتصفح فتح قايمة الطباعة فعلاً (beforeprint).
    لو مفتحهاش، بنطلّع رسالة فيها زرار كروم بدل ما يقعد يستنى حاجة مش هتحصل. */
 function printWithWatch(){
+  /* جوه التطبيق مفيش قايمة طباعة أصلاً: منستناش ١٥٠٠ مللي ونطلع الرسالة على طول */
+  if(nativeApp()){ printHintOn = true; renderBanner(); return; }
   var id = ++_printTry, opened = false;
   function onB(){ opened = true; }
   try{ window.addEventListener('beforeprint', onB); }catch(e){}
@@ -1713,7 +1744,7 @@ function ppCard(sale){
     '<button class="primary" data-act="pend-confirm">أيوه طلعت، فاتورة جديدة</button></div>';
   out += '<div class="actions">' +
     (c && c.phone ? '<button class="secondary" data-act="pend-wa" data-id="' + sale.id + '">ابعت الفاتورة واتساب</button>' : '') +
-    '<button class="secondary" data-act="pend-print-phone" data-id="' + sale.id + '">اطبع من الموبايل</button>' +
+    (nativeApp() ? '' : '<button class="secondary" data-act="pend-print-phone" data-id="' + sale.id + '">اطبع من الموبايل</button>') +
     (btSupported() ? '<button class="secondary" data-act="pend-print"' + (bt.busy ? ' disabled' : '') + '>' + (sent ? 'اطبع تاني بلوتوث' : 'اطبع بلوتوث') + '</button>' : '') +
     '</div>';
   out += '<p class="note">الورق: <b>' + paperLabel() + '</b> · تغييره من «إدارة ← إعدادات ← الطابعة».</p>';
@@ -2298,7 +2329,7 @@ function viewPrinter(){
   var saved = !!(bt.deviceId || bt.name);
   var scanOk = btScanAvailable();
   /* الطباعة من الموبايل: شغالة على أي متصفح، مش محتاجة بلوتوث */
-  out += '<div class="panel"><div class="head"><b>الطباعة من الموبايل</b></div>' +
+  if(!nativeApp()) out += '<div class="panel"><div class="head"><b>الطباعة من الموبايل</b></div>' +
     '<p class="note" style="margin:0 0 10px">دي الطباعة بقايمة الموبايل نفسه: نفس القايمة اللي بتطلع لما تطبع أي صفحة من كروم. البرنامج بيجهّز الفاتورة على مقاس الرول، وإنت تختار الطابعة من القايمة — أو «حفظ PDF» لو عايز تحتفظ بالفاتورة وتبعتها واتساب.</p>' +
     '<div class="tools" style="margin:0 0 4px"><div class="chips">' +
       chip('paper-size', '58', 'رول 58 مم', ui.printSize === '58') +
@@ -3771,7 +3802,7 @@ function sheetHead(sub){
 }
 function sizeBar(){
   return '<div class="sh-toolbar noprint">' +
-    '<button class="primary" data-act="print">طباعة من الموبايل</button>' +
+    '<button class="primary" data-act="print">' + (nativeApp() ? 'اطبع على الطابعة' : 'طباعة من الموبايل') + '</button>' +
     '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
     '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
     '<button data-act="set-size" data-size="a4" aria-pressed="' + (ui.printSize === 'a4') + '">A4</button></span>' +
@@ -4200,7 +4231,7 @@ function viewInvoice(){
   var retSum = returnTotalOfSale(sale.id);
   var out = '<div class="sh-toolbar noprint">' +
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
-    '<button class="primary" data-act="print">طباعة من الموبايل</button>' +
+    (nativeApp() ? '' : '<button class="primary" data-act="print">طباعة من الموبايل</button>') +
     '<button class="secondary" data-act="bt-open">طباعة بلوتوث</button>' +
     '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
     '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
@@ -4350,7 +4381,7 @@ function viewStatement(){
   if(!c || !canSeeCustomer(c)){ ui.screen = 'customers'; return viewCustomers(); }
   var out = '<div class="sh-toolbar noprint">' +
     '<button class="secondary" data-act="back-from-sheet">رجوع</button>' +
-    '<button class="primary" data-act="print">طباعة من الموبايل</button>' +
+    (nativeApp() ? '' : '<button class="primary" data-act="print">طباعة من الموبايل</button>') +
     '<button class="secondary" data-act="bt-open">طباعة بلوتوث</button>' +
     '<span class="seg"><button data-act="set-size" data-size="58" aria-pressed="' + (ui.printSize === '58') + '">رول 58مم</button>' +
     '<button data-act="set-size" data-size="80" aria-pressed="' + (ui.printSize === '80') + '">رول 80مم</button>' +
@@ -7327,10 +7358,13 @@ document.addEventListener('click', function(ev){
   if(act === 'open-invoice'){ ui.lastScreen = ui.screen; ui.invoiceId = id; ui.screen = 'invoice'; render(); }
   else if(act === 'open-statement'){ ui.lastScreen = ui.screen; ui.statementId = id; ui.screen = 'statement'; render(); }
   else if(act === 'back-from-sheet'){ ui.screen = ui.lastScreen || 'store'; ui.invoiceId = null; ui.statementId = null; render(); }
-  else if(act === 'print'){ printDocEmpty(); setPageSize(ui.printSize); printWithWatch(); }
+  else if(act === 'print'){
+    if(nativeApp()){ bt.panel = true; render(); return; }
+    printDocEmpty(); setPageSize(ui.printSize); printWithWatch();
+  }
   else if(act === 'set-size'){ savePaper(el.getAttribute('data-size') || el.getAttribute('data-val')); render(); setPageSize(ui.printSize); }
   else if(act === 'paper-size'){ savePaper(el.getAttribute('data-val')); render(); }
-  else if(act === 'phone-test'){ phonePrintTest(); }
+  else if(act === 'phone-test'){ if(nativeApp()){ btPrintDoc('test'); return; } phonePrintTest(); }
   else if(act === 'open-alloc'){
     if(!amOwner()) return;
     ui.allocUid = id; ui.allocEditing = false; ui.allocDraft = {}; ui.allocMsg = '';
@@ -7383,7 +7417,7 @@ document.addEventListener('click', function(ev){
     try{
       if(cu.indexOf('intent://') === 0) window.location.href = cu;
       else window.open(cu, '_blank');
-    }catch(e){ try{ window.open(location.href, '_blank'); }catch(e2){} }
+    }catch(e){ try{ window.open(publicUrl(), '_blank'); }catch(e2){} }
   }
   else if(act === 'store-filter'){ ui.storeFilter = el.getAttribute('data-val') || 'all'; render(); }
   else if(act === 'open-debt'){ ui.openDebt = id; ui.debtMsg = ''; render(); }
@@ -8431,8 +8465,10 @@ document.addEventListener('click', function(ev){
          وزرار «طباعة» لو مفيش بلوتوث بيطبع من قايمة الموبايل */
       if(btSupported() && bt.name && (ui.autoPrint || fpNow)){
         btPrintDoc('doc', sale).then(function(ok){ ui.printState = ok ? 'sent' : 'failed'; render(); });
-      } else if(fpNow){
+      } else if(fpNow && !nativeApp()){
         ui.printState = 'sent'; render(); phonePrintSale(sale);
+      } else if(fpNow){
+        ui.printState = 'idle'; bt.panel = true; render();
       }
     };
     /* المندوب: نجيب حد الأجل من السيرفر الأول عشان لو صاحب المحل عدّله لسه */
@@ -8456,7 +8492,11 @@ document.addEventListener('click', function(ev){
     var psl = ppSale(); if(!psl) return;
     btPrintDoc('doc', psl).then(function(ok){ ui.printState = ok ? 'sent' : 'failed'; render(); });
   }
-  else if(act === 'pend-print-phone'){ var psp = ppSale(); if(!psp) return; ui.printState = 'sent'; render(); phonePrintSale(psp); }
+  else if(act === 'pend-print-phone'){
+    var psp = ppSale(); if(!psp) return;
+    if(nativeApp()){ btPrintDoc('doc', psp).then(function(ok){ ui.printState = ok ? 'sent' : 'failed'; render(); }); return; }
+    ui.printState = 'sent'; render(); phonePrintSale(psp);
+  }
   else if(act === 'pend-print-normal'){ ui.lastScreen = 'sale'; ui.invoiceId = id; ui.screen = 'invoice'; render(); }
   else if(act === 'open-return'){
     if(!amOwner()) return;
