@@ -418,12 +418,11 @@ body.hassalebar .undobar{bottom:96px}
 /* نافذة منبثقة */
 .modal-wrap{position:fixed;inset:0;z-index:50;background:rgba(10,26,16,.45);display:flex;align-items:flex-end;justify-content:center;padding:10px}
 .modal{width:100%;max-width:430px}
-/* شيت بيطلع من تحت فوق المحتوى: بيتقفل بالضغط برة أو بزر الإغلاق */
-.modal-wrap.sheet-close{overflow:auto;padding:10px 10px 0}
-.modal-wrap.sheet-close .modal{max-height:88vh;overflow:auto;padding-bottom:10px;border-radius:16px 16px 0 0;animation:sheetup .16s ease-out}
-.modal-wrap.sheet-close .modal>.panel:first-child{border-top-left-radius:16px;border-top-right-radius:16px}
-@keyframes sheetup{from{transform:translateY(22px);opacity:.6}to{transform:translateY(0);opacity:1}}
-.sheetgrip{width:38px;height:4px;border-radius:4px;background:#cfd8d2;margin:8px auto 0}
+/* شيت بيطلع من تحت فوق المحتوى: بيتقفل بالضغط برة أو بزر الإغلاق.
+   الماسك نفسه مايتزحلقش أبدًا — التزحلق جوه الشيت بس، عشان صفحة وراه ماتتحركش. */
+.modal-wrap.sheet-close{overflow:hidden;padding:10px 10px 0;overscroll-behavior:contain}
+.modal-wrap.sheet-close .modal{max-height:86vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:10px}
+.sheetgrip{width:38px;height:4px;border-radius:4px;background:#cfd8d2;margin:8px auto 0;flex:none}
 .modal .panel{margin:0}
 .modal .panel .head{padding-bottom:6px}
 .line .v.red,.v.red{color:var(--red)}
@@ -604,9 +603,10 @@ table tbody td,table thead th{border-color:#c9d6cf}
   border-radius:9px;background:#fff;padding:0 8px;font-size:15px;font-weight:700;color:#173a2a;height:44px;box-sizing:border-box}
 .pickedbox b{display:block;flex:1 1 auto;min-width:0;font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
 .pickedbox .xbtn{flex:0 0 auto}
-.segbox .chip{flex:1 1 0;min-width:0;min-height:0;height:26px;padding:0 2px;font-size:11px;border-radius:7px;
+.segbox .chip{flex:0 0 auto;min-width:auto;min-height:0;height:26px;padding:0 9px;font-size:11px;border-radius:7px;
   display:flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap;overflow:hidden}
-.segbox{display:flex;align-items:center;gap:3px;overflow:hidden;flex-wrap:nowrap;border:1.5px solid #2f6b4f;border-radius:9px;background:#fff;padding:4px;min-height:44px;box-sizing:border-box}
+.segbox{display:flex;align-items:center;gap:3px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;flex-wrap:nowrap;border:1.5px solid #2f6b4f;border-radius:9px;background:#fff;padding:4px;min-height:44px;box-sizing:border-box}
+.segbox::-webkit-scrollbar{display:none}
 .segbox .addbtn{flex:0 0 auto;width:18px;height:20px;min-height:0;padding:0;font-size:13px;border-radius:6px}
 .addbig{border:1.5px solid #2f6b4f;background:#2f6b4f;color:#fff;border-radius:9px;padding:12px 14px;
   font:inherit;font-size:15px;font-weight:700;white-space:nowrap}
@@ -1165,7 +1165,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v93';
+var APP_BUILD = 'v96';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1862,6 +1862,8 @@ function render(){
   else if(ui.screen === 'monthend') app.innerHTML = viewMonthEnd();
   else if(ui.screen === 'dayrep') app.innerHTML = viewDaySummary();
   else app.innerHTML = viewSummary();
+  var _sheetNow = sheetOpenNow();
+  if(_sheetNow !== _sheetWasOpen){ _sheetWasOpen = _sheetNow; nudgeRepaint(); }
   document.body.classList.toggle('hassalebar', ui.screen === 'sale' && !ui.done && !ui.printPending);
   var hf = document.getElementById('homefab');
   if(hf) hf.hidden = (ui.screen === 'home');
@@ -8792,7 +8794,7 @@ document.addEventListener('click', function(ev){
     var tms = ui.tradeMenu;
     if(!tms) return;
     ui.tradeMenu = null; ui.trForm = null;
-    if(tms.kind === 'cust'){ ui.statementId = tms.id; ui.stFrom = ''; ui.stTo = ''; ui.screen = 'statement'; }
+    if(tms.kind === 'cust'){ ui.statementId = tms.id; ui.stFrom = ''; ui.stTo = ''; ui.lastScreen = 'traders'; ui.screen = 'statement'; }
     else { if(!amOwner()) return; ui.tradeSupplierId = tms.id; ui.screen = 'tr-supplier-statement'; }
     render();
   }
@@ -9182,6 +9184,18 @@ document.addEventListener('click', function(ev){
   if(!w || ev.target !== w) return;
   closeSheet();
 });
+/* بعض نسخ WebView على أندرويد بتسيب أجزاء من الصفحة مرسومة بشكل قديم
+   بعد لوحة فوقها، فالجدول بيبان متراكب. بنجبر الصفحة ترسم تاني بعد الفتح والقفل. */
+var _sheetWasOpen = false;
+function nudgeRepaint(){
+  try{
+    var b = document.body;
+    b.style.transform = 'translateZ(0)';
+    void b.offsetHeight;
+    requestAnimationFrame(function(){ b.style.transform = ''; });
+  }catch(e){}
+}
+function sheetOpenNow(){ return !!(ui.tradeMenu || ui.newTrader || ui.openCustomer || ui.editing || ui.deleting || ui.openDebt || ui.assignId || ui.creatingCustomer); }
 function closeSheet(){
   var did = false;
   if(ui.tradeMenu){ ui.tradeMenu = null; ui.trForm = null; ui.trDel = null; did = true; }
