@@ -539,6 +539,12 @@ body.hassalebar footer{display:none}
 /* ===== الرئيسية: قائمة أزرار كبيرة زي البرنامج القديم ===== */
 .homewrap{padding:6px 0 10px}
 .homegrp{display:flex;flex-direction:column;gap:9px;margin:0 0 6px}
+.daybar{display:grid;grid-template-columns:38px minmax(0,1fr) 38px;gap:8px;align-items:center}
+.daybar button{min-height:42px;padding:0;font-size:19px;line-height:1}
+.daypick{display:block;min-width:0}
+.daypick input{width:100%;min-height:42px;text-align:center;font-weight:700}
+.dayline{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:0 0 6px}
+.dayline b{font-variant-numeric:tabular-nums}
 .homebtn{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;
   background:#e8efea;border:1.5px solid #2f6b4f;border-radius:11px;padding:15px 16px;
   font:inherit;font-size:17px;font-weight:700;color:#173a2a;text-align:right;cursor:pointer}
@@ -1153,7 +1159,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s){ return num(s.paid) || db.payments.filter(function(p){ return p.saleId === s.id; }).reduce(function(a,p){ return a + p.amount; },0); }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v89';
+var APP_BUILD = 'v92';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1848,6 +1854,7 @@ function render(){
   else if(ui.screen === 'custreport') app.innerHTML = viewCustReport();
   else if(ui.screen === 'custrep') app.innerHTML = viewCustRep();
   else if(ui.screen === 'monthend') app.innerHTML = viewMonthEnd();
+  else if(ui.screen === 'dayrep') app.innerHTML = viewDaySummary();
   else app.innerHTML = viewSummary();
   document.body.classList.toggle('hassalebar', ui.screen === 'sale' && !ui.done && !ui.printPending);
   var hf = document.getElementById('homefab');
@@ -5020,6 +5027,7 @@ function viewHome(){
   '</div><div class="homesep"></div>';
   out += '<div class="homegrp">' +
     homeBtn('تقفيل اليوم', IC.check, 'data-act="open-summary"') +
+    homeBtn('ملخص يوم', IC.report, 'data-screen="dayrep"') +
     homeBtn('مصروفات', IC.coin, 'data-screen="expenses"') +
     homeBtn('تقرير مبيعات العملاء', IC.report, 'data-screen="custreport"') +
     homeBtn('المناديب والتوريد', IC.users, 'data-screen="team"') +
@@ -5737,6 +5745,136 @@ function dayStats(key){
     top:Object.keys(byP).map(function(x){ return byP[x]; }).sort(function(a,b){ return b.units - a.units; }).slice(0,3),
     low:low, out:gone, invoices:sales.length};
 }
+/* ===== ملخص أي يوم: كل رقم بيتحسب من الحركات المسجلة على الجهاز، مش مخزّن ===== */
+function dayShift(key, n){
+  var p = String(key).split('-');
+  var d = new Date(+p[0], +p[1] - 1, +p[2]);
+  d.setDate(d.getDate() + n);
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+function dayPickKey(){
+  var k = String(ui.dayKey || '');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(k)) return todayKey();
+  return k > todayKey() ? todayKey() : k;
+}
+/* مخزون آخر اليوم: المخزون الحالي ناقص كل حركة بعد اليوم ده */
+function stockAtDayEnd(p, key){
+  var after = 0;
+  (db.moves || []).forEach(function(m){
+    if(String(m.productId) !== String(p.id)) return;
+    if(dayKey(m.at) > key) after += num(m.delta);
+  });
+  return Math.round((stockOf(p) - after) * 100) / 100;
+}
+function dayStockLists(key){
+  var out = [], low = [];
+  db.products.forEach(function(p){
+    if(num(p.price) <= 0) return;
+    var end = stockAtDayEnd(p, key);
+    if(end <= 0) out.push({name:p.name, qty:end});
+    else if(end <= LOW_QTY) low.push({name:p.name, qty:end});
+  });
+  return {out:out, low:low};
+}
+/* كاش الدرج: اللي دخل كاش فعلاً ناقص اللي خرج */
+function cashDrawerOfDay(key){
+  var k = key || todayKey();
+  var fromSales = 0, fromCollect = 0, refunds = 0, linked = {};
+  (db.payments || []).forEach(function(p){
+    if(dayKey(p.at) !== k) return;
+    if(payMethodOf(p) !== 'cash') return;
+    var a = num(p.amount);
+    if(a < 0){ refunds += -a; return; }
+    if(p.saleId) linked[String(p.saleId)] = true;
+    if(p.saleId) fromSales += a; else fromCollect += a;
+  });
+  /* فواتير قديمة اتدفع معاها كاش من غير صف دفعة */
+  (db.sales || []).forEach(function(s2){
+    if(dayKey(s2.at) !== k || isReturn(s2)) return;
+    if(linked[String(s2.id)]) return;
+    var pd = num(s2.paid);
+    if(pd > 0) fromSales += pd;
+  });
+  var exp = expensesSum(expensesDay(k));
+  var r2 = function(v){ return Math.round(v * 100) / 100; };
+  return {fromSales:r2(fromSales), fromCollect:r2(fromCollect), refunds:r2(refunds), exp:r2(exp),
+          net:r2(fromSales + fromCollect - refunds - exp)};
+}
+function creditSalesOfDay(key){
+  var k = key || todayKey(), n = 0, val = 0;
+  (db.sales || []).forEach(function(s2){
+    if(isReturn(s2) || dayKey(s2.at) !== k) return;
+    var left = Math.round((num(s2.total) - salePaid(s2)) * 100) / 100;
+    if(left > 0.004){ n++; val += left; }
+  });
+  return {count:n, value:Math.round(val * 100) / 100};
+}
+function viewDaySummary(){
+  var k = dayPickKey();
+  var t = todayKey();
+  var d = dayStats(k);
+  var st = dayStockLists(k);
+  var prev = dayStats(dayShift(k, -1));
+  var avg = d.invoices ? Math.round(d.rev / d.invoices * 100) / 100 : 0;
+  var empty = !d.invoices && !d.pays.length && !d.returns.length && !d.expList.length;
+  var out = backBar() + '<h2>ملخص يوم</h2>';
+  out += '<div class="panel"><div class="daybar">' +
+    '<button class="secondary" data-act="day-prev" aria-label="اليوم السابق">‹</button>' +
+    '<label class="daypick"><input type="date" data-act="day-pick" value="' + esc(k) + '" max="' + esc(t) + '" aria-label="اختار اليوم"></label>' +
+    '<button class="secondary" data-act="day-next"' + (k >= t ? ' disabled' : '') + ' aria-label="اليوم التالي">›</button>' +
+    '</div><div class="chips" style="margin-top:10px">' +
+      chip('day-set', t, 'النهاردة', k === t) +
+      chip('day-set', dayShift(t, -1), 'امبارح', k === dayShift(t, -1)) +
+    '</div>' +
+    '<p class="note" style="margin:8px 0 0">' + esc(dayLabel(k)) + (k === t ? ' · النهاردة' : (k === dayShift(t, -1) ? ' · امبارح' : '')) + '</p></div>';
+  if(empty){
+    out += '<div class="panel"><p class="note" style="margin:0">مفيش حركة مسجلة في اليوم ده: لا فواتير ولا تحصيل ولا مصروفات.</p></div>';
+    return out + '</div>';
+  }
+  out += '<div class="big"><span>مبيعات اليوم</span><b>' + money(d.rev) + '</b><i>' + qty(d.invoices) + ' فاتورة · ' + qty(d.units) + ' وحدة</i></div>';
+  var collected = Math.round((d.cash + d.vf + d.insta) * 100) / 100;
+  out += '<div class="stats">' +
+    '<div class="stat"><span>التحصيل</span><b>' + money(collected) + '</b></div>' +
+    '<div class="stat"><span>مديونيات جديدة</span><b>' + money(d.credit) + '</b></div></div>';
+  out += '<div class="stats">' +
+    '<div class="stat"><span>المرتجعات</span><b>' + money(d.retTotal) + '</b></div>' +
+    '<div class="stat"><span>المصروفات</span><b>' + money(d.exp) + '</b></div></div>';
+  var drawer = cashDrawerOfDay(k), creditDay = creditSalesOfDay(k);
+  out += '<div class="panel"><div class="head"><b>كاش الدرج آخر اليوم</b></div>' +
+    '<div class="big" style="margin:0 0 8px"><span>الصافي في الدرج</span><b>' + money(drawer.net) + '</b></div>' +
+    '<div class="dayline"><span>كاش مع الفواتير</span><b>' + money(drawer.fromSales) + '</b></div>' +
+    '<div class="dayline"><span>دفعات العملاء</span><b>' + money(drawer.fromCollect) + '</b></div>' +
+    (drawer.refunds ? '<div class="dayline"><span>مرتجعات نقدية</span><b>− ' + money(drawer.refunds) + '</b></div>' : '') +
+    '<div class="dayline"><span>مصروفات</span><b>− ' + money(drawer.exp) + '</b></div>' +
+    '<p class="note" style="margin:6px 0 0">الكاش بس. فودافون كاش وإنستا باي مش في الدرج.</p></div>';
+  out += '<div class="stats">' +
+    '<div class="stat"><span>باع بالآجل</span><b>' + qty(creditDay.count) + ' فاتورة</b></div>' +
+    '<div class="stat"><span>قيمة الآجل</span><b>' + money(creditDay.value) + '</b></div></div>';
+  out += '<div class="stats">' +
+    '<div class="stat"><span>صافي الربح</span><b>' + money(d.profit) + '</b></div>' +
+    '<div class="stat"><span>صافي التحصيل بعد المصروفات</span><b>' + money(Math.round((collected - d.exp) * 100) / 100) + '</b></div></div>';
+  out += '<div class="panel"><div class="head"><b>تفاصيل</b></div>' +
+    '<div class="dayline"><span>متوسط الفاتورة</span><b>' + money(avg) + '</b></div>' +
+    '<div class="dayline"><span>صافي المبيعات بعد المرتجعات</span><b>' + money(d.netRev) + '</b></div>' +
+    '<div class="dayline"><span>اليوم اللي قبله</span><b>' + money(prev.rev) + '</b></div>' +
+    (prev.rev ? '<div class="dayline"><span>الفرق عن اليوم اللي قبله</span><b>' + (d.rev >= prev.rev ? 'أعلى بـ ' : 'أقل بـ ') + money(Math.abs(Math.round((d.rev - prev.rev) * 100) / 100)) + '</b></div>' : '') +
+    (d.cash ? '<div class="dayline"><span>تحصيل كاش</span><b>' + money(d.cash) + '</b></div>' : '') +
+    (d.vf ? '<div class="dayline"><span>تحصيل فودافون كاش</span><b>' + money(d.vf) + '</b></div>' : '') +
+    (d.insta ? '<div class="dayline"><span>تحصيل إنستا باي</span><b>' + money(d.insta) + '</b></div>' : '') +
+    '<div class="dayline"><span>عدد المرتجعات</span><b>' + qty(d.returns.length) + '</b></div>' +
+    '<div class="dayline"><span>عدد المصروفات</span><b>' + qty(d.expList.length) + '</b></div>' +
+  '</div>';
+  if(d.top && d.top.length){
+    out += '<div class="panel"><div class="head"><b>أكتر أصناف اتباعت</b></div>' +
+      d.top.map(function(x){ return '<div class="dayline"><span>' + esc(x.name) + '</span><b>' + qty(x.units) + ' وحدة · ' + money(x.rev) + '</b></div>'; }).join('') + '</div>';
+  }
+  out += '<div class="panel"><div class="head"><b>المخزون آخر اليوم</b></div>' +
+    (st.out.length ? '<p class="note" style="margin:0 0 6px">خلص في اليوم ده: ' + esc(st.out.slice(0, 8).map(function(x){ return x.name; }).join('، ')) + (st.out.length > 8 ? ' وكمان ' + qty(st.out.length - 8) : '') + '</p>' : '') +
+    (st.low.length ? '<p class="note" style="margin:0">قرب يخلص: ' + esc(st.low.slice(0, 8).map(function(x){ return x.name + ' (' + qty(x.qty) + ')'; }).join('، ')) + (st.low.length > 8 ? ' وكمان ' + qty(st.low.length - 8) : '') + '</p>' : '') +
+    (!st.out.length && !st.low.length ? '<p class="note" style="margin:0">كل الأصناف كانت متوفرة آخر اليوم.</p>' : '') + '</div>';
+  out += '<p class="note" style="margin:6px 2px 0">الأرقام دي بتتحسب من الحركات المسجلة على الجهاز، فبترجع لأي يوم من غير ما تحتاج تخزين ملخص.</p>';
+  return out + '</div>';
+}
 function myOwed(){
   return db.customers.reduce(function(a,c){ return canSeeCustomer(c) ? a + Math.max(0, balance(c.id)) : a; },0);
 }
@@ -6002,7 +6140,7 @@ function viewTraders(){
   else {
     out += '<div class="traders">';
     list.forEach(function(r){
-      out += '<div class="trow" data-trade-row="1" data-kind="' + r.kind + '" data-id="' + esc(r.id) + '">' +
+      out += '<div class="trow" data-trade-row="1" data-act="tr-open" data-kind="' + r.kind + '" data-id="' + esc(r.id) + '">' +
         '<span class="tmain"><span class="name">' + esc(r.name) + '</span>' +
         '<span class="detail">' + esc(r.phone || 'من غير رقم') + ' · ' + traderTypeLabel(r.type) + '</span></span>' +
         '<span class="tval' + (r.bal < 0 ? ' teal' : (r.bal > 0 ? '' : ' quiet')) + '">' + moneyCell(r.bal) + '</span>' +
@@ -8542,11 +8680,27 @@ document.addEventListener('click', function(ev){
     waOpen(rwc ? rwc.phone : '', rTxt);
   }
   else if(act === 'open-summary'){ ui.screen = 'summary'; render(); }
+  else if(act === 'day-prev'){ ui.dayKey = dayShift(dayPickKey(), -1); render(); }
+  else if(act === 'day-next'){ var dnx = dayShift(dayPickKey(), 1); if(dnx <= todayKey()) ui.dayKey = dnx; render(); }
+  else if(act === 'day-set'){ ui.dayKey = el.getAttribute('data-val') || todayKey(); render(); }
   else if(act === 'open-archive'){ if(!amOwner()) return; ui.archMsg=''; ui.archErr=false; ui.screen = 'archive'; render(); }
   else if(act === 'tr-filter'){ ui.trFilter = el.getAttribute('data-val') || 'all'; render(); }
   else if(act === 'tr-menu'){
     ui.tradeMenu = {kind:el.getAttribute('data-kind'), id:el.getAttribute('data-id')};
     ui.trForm = null; ui.trDel = null; render();
+  }
+  else if(act === 'tr-open'){
+    if(Date.now() - _trLpFired < 800) return;   /* دي كانت دوسة مطولة فتحت الخيارات */
+    var troKind = el.getAttribute('data-kind'), troId = el.getAttribute('data-id');
+    if(!troId) return;
+    ui.tradeMenu = null; ui.trForm = null; ui.trDel = null;
+    if(troKind === 'cust'){
+      ui.statementId = troId; ui.stFrom = ''; ui.stTo = ''; ui.lastScreen = 'traders'; ui.screen = 'statement';
+    } else {
+      if(!amOwner()) return;
+      ui.tradeSupplierId = troId; ui.screen = 'tr-supplier-statement';
+    }
+    render();
   }
   else if(act === 'tr-close'){ ui.tradeMenu = null; ui.trForm = null; ui.trDel = null; render(); }
   else if(act === 'tr-edit'){ ui.trForm = {mode:'edit'}; render(); }
@@ -8554,7 +8708,11 @@ document.addEventListener('click', function(ev){
   else if(act === 'tr-collect'){
     var tmc = ui.tradeMenu;
     if(!tmc) return;
-    if(tmc.kind === 'cust'){ ui.tradeMenu = null; ui.screen = 'customers'; ui.custKind = 'retail'; ui.openCustomer = tmc.id; ui.paying = tmc.id; }
+    if(tmc.kind === 'cust'){
+      var tmcC = db.customers.filter(function(x){ return String(x.id) === String(tmc.id); })[0];
+      ui.tradeMenu = null; ui.screen = 'customers'; ui.custKind = (tmcC && isWholesaleCustomer(tmcC)) ? 'wholesale' : 'retail';
+      ui.openCustomer = tmc.id; ui.paying = tmc.id;
+    }
     else { ui.trForm = {mode:'pay'}; }
     render();
   }
@@ -8562,7 +8720,11 @@ document.addEventListener('click', function(ev){
     if(!amOwner()) return;
     var tmd = ui.tradeMenu;
     if(!tmd) return;
-    if(tmd.kind === 'cust'){ ui.tradeMenu = null; ui.screen = 'customers'; ui.custKind = 'retail'; ui.openCustomer = tmd.id; ui.adjFor = tmd.id; ui.adjDir = 'up'; }
+    if(tmd.kind === 'cust'){
+      var tmdC = db.customers.filter(function(x){ return String(x.id) === String(tmd.id); })[0];
+      ui.tradeMenu = null; ui.screen = 'customers'; ui.custKind = (tmdC && isWholesaleCustomer(tmdC)) ? 'wholesale' : 'retail';
+      ui.openCustomer = tmd.id; ui.adjFor = tmd.id; ui.adjDir = 'up';
+    }
     else { ui.trForm = {mode:'debt'}; }
     render();
   }
@@ -8955,12 +9117,13 @@ document.addEventListener('touchstart', function(ev){
 }, {passive:true});
 
 /* دوسة مطولة على صف في «الموردون والعملاء» تفتح الخيارات */
-var _trLp = 0;
+var _trLp = 0, _trLpFired = 0;
 document.addEventListener('pointerdown', function(ev){
   var r = ev.target && ev.target.closest ? ev.target.closest('[data-trade-row]') : null;
   if(!r) return;
   clearTimeout(_trLp);
   _trLp = setTimeout(function(){
+    _trLpFired = Date.now();
     ui.tradeMenu = {kind:r.getAttribute('data-kind'), id:r.getAttribute('data-id')};
     ui.trForm = null; ui.trDel = null; render();
   }, 550);
@@ -8978,6 +9141,7 @@ document.addEventListener('change', function(ev){
   var cact = cel && cel.getAttribute && cel.getAttribute('data-act');
   if(cact === 'me-month'){ if(cel.value){ ui.meMonth = cel.value.slice(0,7); } render(); return; }
   /* خانات «من تاريخ / إلى تاريخ» في كشف الحساب كانت مش مربوطة بالحدث الصح، فالتاريخ ما كانش بيتطبق */
+  if(cact === 'day-pick'){ ui.dayKey = cel.value || todayKey(); render(); return; }
   if(cact === 'st-from'){ ui.stFrom = cel.value || ''; render(); return; }
   if(cact === 'st-to'){ ui.stTo = cel.value || ''; render(); return; }
   if(cact === 'rep-date'){ if(cel.value){ ui.repDate = cel.value; } render(); return; }
