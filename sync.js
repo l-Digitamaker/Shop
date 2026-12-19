@@ -195,9 +195,24 @@
       S.draining = false; S.ok = true; S.err = ''; S.lastSync = nowMs(); saveLastSync();
       S.pending = S.pendingCount(); r();
     }).catch(function(e){
-      S.draining = false; S.err = arErr(e); S.ok = false; r();
+      /* بنسيب الخطأ المعلَّم بالمجموعة والمستند لو موجود، عشان ما يضيعش */
+      S.draining = false; if(!S.err) S.err = arErr(e); S.ok = false; r();
     });
   };
+  /* ===== تشخيص: آخر كتابة اترفضت، محفوظة على الجهاز عشان تفضل بعد قفل البرنامج ===== */
+  var FAIL_KEY = 'shop-sync-lastfail-v1';
+  function rememberFail(col, id, code, msg, path){
+    var f = {col:col, id:id, code:code, msg:msg, path:(path || ''), at:new Date().toISOString()};
+    S._lastFail = f;
+    try{ window.localStorage.setItem(FAIL_KEY, JSON.stringify(f)); }catch(e){}
+  }
+  function lastFail(){
+    if(S._lastFail) return S._lastFail;
+    try{ S._lastFail = JSON.parse(window.localStorage.getItem(FAIL_KEY) || 'null'); }catch(e){ S._lastFail = null; }
+    return S._lastFail;
+  }
+  S.lastFail = function(){ return lastFail(); };
+  S.clearFail = function(){ S._lastFail = null; try{ window.localStorage.removeItem(FAIL_KEY); }catch(e){} };
   function pendText(n){
     if(n === 1) return 'تغيير واحد';
     if(n === 2) return 'تغييرين';
@@ -211,10 +226,13 @@
     if(!S.online) return '<div class="banner bad">مفيش نت · شغال على بيانات الموبايل' +
       (pend ? ' · ' + pendText(pend) + ' لسه ما اتبعتوش' : ' · كل حاجة محفوظة على الجهاز') +
       (last ? ' · آخر مزامنة ' + last : '') + '</div>';
-    if(S.err) return '<div class="banner bad">مشكلة في التزامن: ' + esc(S.err) + '</div>';
+    var lf = lastFail();
+    var lfTxt = lf ? ('<div style="font-size:11px;opacity:.85;margin-top:3px">آخر كتابة اترفضت: ' +
+      esc(lf.path || (lf.col + '/' + lf.id)) + ' · ' + esc(timeLabel(lf.at)) + '</div>') : '';
+    if(S.err) return '<div class="banner bad">مشكلة في التزامن: ' + esc(S.err) + lfTxt + '</div>';
     if(S.draining || pend) return '<div class="banner wait">بنزامن…' +
       (pend ? ' فاضل ' + pendText(pend) : '') + (last ? ' · آخر مزامنة ' + last : '') + '</div>';
-    return '<div class="banner ok">متزامن مع المحل' + (last ? ' · آخر مزامنة ' + last : '') + '</div>';
+    return '<div class="banner ok">متزامن مع المحل' + (last ? ' · آخر مزامنة ' + last : '') + lfTxt + '</div>';
   };
 
   S.summaryHTML = function(){
@@ -358,8 +376,14 @@
     }).catch(function(e){
       delete localPending[lkey];
       var c = (e && e.code) || '';
-      /* لو الرفض من الصلاحيات، بنقول أي مجموعة بالظبط عشان المشكلة تتحدد من الشاشة نفسها */
-      S.err = arErr(e) + (c.indexOf('permission-denied') >= 0 ? (' — المجموعة: ' + col) : '');
+      /* لو الرفض من الصلاحيات، بنقول أي مجموعة وأي مستند بالظبط عشان المشكلة تتحدد من الشاشة نفسها */
+      var m = arErr(e);
+      if(c.indexOf('permission-denied') >= 0){
+        var fp = 'shops/' + S.shopId + '/' + col + '/' + String(rec.id);
+        m += ' — ' + fp;
+        rememberFail(col, String(rec.id), c, m, fp);
+      }
+      S.err = m;
       if(c.indexOf('permission-denied') >= 0 && (col === 'suppliers' || col === 'supplies')) markBlocked(col);
       S.ok = false; S.pending = S.pendingCount(); r();
     });
