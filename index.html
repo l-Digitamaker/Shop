@@ -1051,6 +1051,9 @@ function normalize(raw){
       prices: normPrices(c.prices)}; }),
     sales: (Array.isArray(raw.sales)?raw.sales:[]).map(function(s){
       return {id:String(s.id), customerId:String(s.customerId), at:String(s.at), total:num(s.total), no:num(s.no), paid:num(s.paid),
+        balBefore:(s.balBefore === undefined || s.balBefore === null || s.balBefore === '') ? null : num(s.balBefore),
+        balInv:(s.balInv === undefined || s.balInv === null || s.balInv === '') ? null : num(s.balInv),
+        paidAtIssue:(s.paidAtIssue === undefined || s.paidAtIssue === null || s.paidAtIssue === '') ? null : num(s.paidAtIssue),
         rep:String(s.rep||''), repUid:String(s.repUid||''), editedAt:String(s.editedAt||''), updatedAt:num(s.updatedAt), kind:String(s.kind||''),
         gross:num(s.gross), discount:num(s.discount), actor:String(s.actor||''),
         retSale:String(s.retSale||''), retNo:num(s.retNo), refund:String(s.refund||''), note:String(s.note||''),
@@ -1266,7 +1269,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v118-receipt-aging';
+var APP_BUILD = 'v121-receipt-snapshot-full';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -4003,6 +4006,7 @@ function saleSheet(sale){
   var paidNow = salePaid(sale);
   var left = c ? balance(c.id) : (sale.total - paidNow);
   var ag = agingOf(c, sale, paidNow);
+  var agPay = invPaidShown(sale, paidNow, ag);
   var out = '<div class="sheet s' + ui.printSize + '">' + sheetHead(sale.kind === 'wholesale' ? 'فاتورة جملة' : 'فاتورة بيع') +
     '<div class="sh-meta">' +
       '<div><span>رقم الفاتورة</span><b class="ltr">#' + saleNo(sale) + '</b></div>' +
@@ -4027,15 +4031,17 @@ function saleSheet(sale){
     '<div class="sh-tot"><span>إجمالي الكمية</span><span>' + qty(Math.round(sheetUnits * 100) / 100) + ' خرطوشة</span></div>' +
     (num(sale.discount) > 0 ? '<div class="sh-tot"><span>خصم</span><span>-' + money(sale.discount) + '</span></div>' : '') +
     '<div class="sh-tot big"><span>الإجمالي</span><span>' + money(sale.total) + '</span></div>' +
-    '<div class="sh-tot"><span>المدفوع على الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
-    '<div class="sh-tot"><span>الباقي أجل على الفاتورة</span><span>' + leftTxt(num(sale.total) - paidNow) + '</span></div>' +
+    '<div class="sh-tot"><span>المدفوع على الفاتورة</span><span>' + money(agPay.paid) + '</span></div>' +
+    '<div class="sh-tot"><span>الباقي أجل على الفاتورة</span><span>' + leftTxt(agPay.left) + '</span></div>' +
     '<div class="sh-sep"></div>' +
     (ag.show
-      ? '<div class="sh-tot"><span>الأجل القديم على العميل</span><span>' + agOld(ag.before, money) + '</span></div>' +
-        '<div class="sh-tot"><span>أجل الفاتورة دي</span><span>' + agInv(ag.inv, money) + '</span></div>' +
-        '<div class="sh-tot big"><span>إجمالي الأجل الحالي</span><span>' + agTot(ag.now, money) + '</span></div>' +
-        '<div class="sh-foot" style="text-align:start;margin-top:0">إجمالي الأجل الحالي = الأجل القديم + أجل الفاتورة دي.</div>'
-      : '<div class="sh-tot"><span>إجمالي الأجل الحالي</span><span>' + agTot(ag.now, money) + '</span></div>') +
+      ? agingRows(ag, money).map(function(r){
+          return r.note
+            ? '<div class="sh-foot" style="text-align:start;margin-top:0">' + r.note + '</div>'
+            : '<div class="sh-tot' + (r.big ? ' big' : '') + '"><span>' + r.label + '</span><span>' + r.value + '</span></div>';
+        }).join('') +
+        (ag.mode === 'frozen' && !ag.stale ? '<div class="sh-foot" style="text-align:start;margin-top:0">إجمالي الأجل الحالي = الأجل القديم + أجل الفاتورة دي.</div>' : '')
+      : '<div class="sh-tot"><span>إجمالي الأجل الحالي</span><span>' + agTot(ag.total, money) + '</span></div>') +
     '<div class="sh-sep"></div>' +
     '<div class="sh-foot">شكراً لتعاملكم معنا · البيع لمن هم فوق 18 سنة</div>' +
     (slipFootLine() ? '<div class="sh-foot">' + esc(slipFootLine()) + '</div>' : '') +
@@ -5402,12 +5408,50 @@ function pdBalTxt(v){
 }
 /* الباقي بإشارته: سالب يعني العميل دفع أكتر من الفاتورة */
 /* الأجل: القديم + أجل الفاتورة دي = الإجمالي الحالي */
+/* الأجل على الفاتورة: لو الفاتورة معاها لقطة وقت الإصدار (balBefore + balInv) بنطبع اللقطة
+   نفسها، لأنها اللي كانت صح وقت الفاتورة. الفواتير القديمة أو اللي اتعدلت ملهاش لقطة موثوقة،
+   فبنطبع أرقام حالية بس بمسمّى صريح — عمرنا ما بنحط رقم النهارده تحت مسمّى «الأجل القديم». */
 function agingOf(c, sale, paidNow){
   var invLeft = Math.round((num(sale.total) - num(paidNow)) * 100) / 100;
-  var balNow = c ? balance(c.id) : invLeft;
-  var before = Math.round((balNow - invLeft) * 100) / 100;
-  return {before:before, inv:invLeft, now:balNow,
-          show:(Math.abs(before) > 0.004 || Math.abs(invLeft) > 0.004)};
+  var bal = c ? Math.round(balance(c.id) * 100) / 100 : invLeft;
+  function has(v){ return v !== null && v !== undefined && v !== '' && isFinite(num(v)); }
+  var frozen = !!(sale && !sale.editedAt && has(sale.balBefore) && has(sale.balInv));
+  if(frozen){
+    var before = Math.round(num(sale.balBefore) * 100) / 100;
+    var inv = Math.round(num(sale.balInv) * 100) / 100;
+    var total = Math.round((before + inv) * 100) / 100;
+    var stale = Math.abs(total - bal) > 0.004 || Math.abs(inv - invLeft) > 0.004;
+    return {mode:'frozen', before:before, inv:inv, total:total, bal:bal, stale:stale, edited:false,
+            show:(Math.abs(before) > 0.004 || Math.abs(inv) > 0.004)};
+  }
+  return {mode:'current', before:null, inv:invLeft, total:bal, bal:bal, stale:false, edited:!!(sale && sale.editedAt),
+          show:(Math.abs(invLeft) > 0.004 || Math.abs(bal) > 0.004)};
+}
+/* المدفوع والباقي على الفاتورة: لو الفاتورة عليها لقطة وقديمة، بنطبع أرقام وقت الإصدار
+   عشان الورقة كلها تبقى من لحظة واحدة، والرصيد الحالي بيتطبع في سطر منفصل باسمه. */
+function invPaidShown(sale, paidNow, ag){
+  var total = Math.round(num(sale.total) * 100) / 100;
+  var hasP = sale && sale.paidAtIssue !== null && sale.paidAtIssue !== undefined && sale.paidAtIssue !== '' && isFinite(num(sale.paidAtIssue));
+  if(ag && ag.mode === 'frozen' && ag.stale && hasP){
+    var p = Math.round(num(sale.paidAtIssue) * 100) / 100;
+    return {paid:p, left:Math.round((total - p) * 100) / 100, frozen:true};
+  }
+  return {paid:paidNow, left:Math.round((total - num(paidNow)) * 100) / 100, frozen:false};
+}
+/* سطور بلوك الأجل — نفسها على الشاشة والورق */
+function agingRows(ag, fmt){
+  var out = [];
+  if(ag.mode === 'frozen'){
+    out.push({label:'الأجل القديم على العميل', value:agOld(ag.before, fmt)});
+    out.push({label:'أجل الفاتورة دي', value:agInv(ag.inv, fmt)});
+    out.push({label:(ag.stale ? 'إجمالي الأجل وقت الفاتورة' : 'إجمالي الأجل الحالي'), value:agTot(ag.total, fmt), big:true});
+    if(ag.stale) out.push({label:'الرصيد الحالي على العميل', value:agTot(ag.bal, fmt)});
+  } else {
+    out.push({label:'أجل الفاتورة دي', value:agInv(ag.inv, fmt)});
+    out.push({label:'الرصيد الحالي على العميل', value:agTot(ag.bal, fmt), big:true});
+    out.push({note:(ag.edited ? 'الفاتورة دي اتعدلت، فالأرقام دي حالية' : 'الأجل القديم مش متسجل على الفاتورة دي')});
+  }
+  return out;
 }
 function agOld(v, fmt){ return Math.abs(v) <= 0.004 ? 'مفيش' : (v < 0 ? '−' + fmt(-v) : fmt(v)); }
 function agInv(v, fmt){ return Math.abs(v) <= 0.004 ? 'مدفوعة' : (v < 0 ? '−' + fmt(-v) : fmt(v)); }
@@ -7652,12 +7696,14 @@ function receiptTextLines(sale){
   L.push({t:'إجمالي الكمية: ' + qty(Math.round(totUnits * 100) / 100), a:'r'});
   if(c){
     var agt = agingOf(c, sale, paidNow);
+    var agp = invPaidShown(sale, paidNow, agt);
     L.push({t:'اجمالي الفاتورة: ' + cash(sale.total), a:'r'});
-    L.push({t:'المدفوع: ' + cash(paidNow), a:'r'});
+    L.push({t:'المدفوع: ' + cash(agp.paid), a:'r'});
     if(agt.show){
-      L.push({t:'الأجل القديم على العميل: ' + agOld(agt.before, cash), a:'r'});
-      L.push({t:'أجل الفاتورة دي: ' + agInv(agt.inv, cash), a:'r'});
-      L.push({t:'إجمالي الأجل الحالي: ' + agTot(agt.now, cash), a:'r', big:true, bold:true});
+      agingRows(agt, cash).forEach(function(r){
+        if(r.note) L.push({t:r.note, a:'c'});
+        else L.push({t:r.label + ': ' + r.value, a:'r', big:!!r.big, bold:!!r.big});
+      });
     } else {
       L.push({t:'الحساب الحالي: ' + cash(balNow), a:'r', big:true, bold:true});
     }
@@ -7988,19 +8034,21 @@ function drawInvoiceReceipt(sale){
   trows.push({cells:['عدد الوحدات', qty(Math.round(totUnits * 100) / 100)], px:22});
   trows.push({cells:['إجمالي الفاتورة', cash(sale.total)], px:24});
   if(num(sale.discount) > 0) trows.push({cells:['الخصم', '-' + cash(sale.discount)], px:22});
-  trows.push({cells:['المدفوع', cash(paidNow)], px:22});
-  trows.push({cells:['الباقي أجل على الفاتورة', invLeft < -0.004 ? '-' + cash(-invLeft) : cash(invCredit)], px:24, bold:true});
+  var agd = agingOf(c, sale, paidNow);
+  var agp = invPaidShown(sale, paidNow, agd);
+  trows.push({cells:['المدفوع', cash(agp.paid)], px:22});
+  trows.push({cells:['الباقي أجل على الفاتورة', agp.left < -0.004 ? '-' + cash(-agp.left) : cash(Math.max(0, agp.left))], px:24, bold:true});
   docGrid(doc, tcols, trows, 24);
 
   /* رصيد سابق + إجمالي الأجل — للحسابات الآجلة بس */
-  var agd = agingOf(c, sale, paidNow);
   if(c && agd.show){
     docRule(doc);
-    docGrid(doc, tcols, [
-      {cells:['الأجل القديم على العميل', agOld(agd.before, cash)], px:24},
-      {cells:['أجل الفاتورة دي', agInv(agd.inv, cash)], px:24},
-      {cells:['إجمالي الأجل الحالي', agTot(agd.now, cash)], px:28, bold:true}
-    ], 24);
+    var arows = [];
+    agingRows(agd, cash).forEach(function(r){
+      if(r.note) arows.push({cells:['', r.note], px:17});
+      else arows.push({cells:[r.label, r.value], px:(r.big ? 28 : 24), bold:!!r.big});
+    });
+    docGrid(doc, tcols, arows, 24);
     docRule(doc);
   } else {
     docRule(doc);
@@ -9395,6 +9443,9 @@ document.addEventListener('click', function(ev){
       var saleNoNow = nextInvoiceNo();
       db.noSeq = Math.max(num(db.noSeq), saleNoNow);
       var sale = {id:uid('s'), no:saleNoNow, customerId:(cust ? cust.id : ''), at:new Date().toISOString(), total:sum, paid:paidNow,
+                  balBefore:(cust ? Math.round(before * 100) / 100 : null),
+                  balInv:(cust ? Math.round((sum - paidNow) * 100) / 100 : null),
+                  paidAtIssue:(cust ? Math.round(num(paidNow) * 100) / 100 : null),
                   gross:gross, discount:discNow,
                   rep:repName(), repUid:myUid(), updatedAt:Date.now(), lines:saleLines};
       if(saleWs) sale.kind = 'wholesale';
