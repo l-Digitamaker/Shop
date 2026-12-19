@@ -300,6 +300,13 @@
       rec.updatedAt = num(rec.updatedAt);
     }
     var loc = findRec(col, id);
+    /* الفاتورة بترجع من السحابة من غير حقول اللقطة (مش بتتبعت أصلًا)، فبنرجّعها من النسخة
+       المحلية عشان إعادة الطباعة تفضل شغالة على الجهاز اللي أصدر الفاتورة. */
+    if(col === 'sales' && loc){
+      ['balBefore','balInv','paidAtIssue'].forEach(function(k){
+        if(loc[k] !== undefined && loc[k] !== null) rec[k] = loc[k];
+      });
+    }
     if(!loc){ putRec(col, rec); return true; }
     if(num(rec.updatedAt) > num(loc.updatedAt)){ putRec(col, rec); return true; }
     return false;
@@ -326,6 +333,11 @@
     if(iAmRep() && (col === 'products' || col === 'suppliers' || col === 'supplies')) return;
     var copy = JSON.parse(JSON.stringify(rec));
     copy.updatedAt = num(copy.updatedAt) || nowMs();
+    /* الحقول اللي بتتسجل على الجهاز بس: قواعد فايربيز بترفض أي حقل جديد على الفواتير،
+       فبنشيلها من اللي بيتبعت للسحابة. القيمة بتفضل على الجهاز وبنحافظ عليها وقت الدمج. */
+    if(col === 'sales'){
+      delete copy.balBefore; delete copy.balInv; delete copy.paidAtIssue;
+    }
     var loc = findRec(col, rec.id);
     /* actor/rep ملك المستند اللي اتعمل أول مرة: لو موجودين عندنا من قبل بنسيبهم،
        ومش بنكتبهم من جديد إلا لو المستند جديد فعلًا — عشان قواعد فايربيز
