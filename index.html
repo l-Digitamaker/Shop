@@ -1269,7 +1269,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v121-receipt-snapshot-full';
+var APP_BUILD = 'v123-no-rep-line';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -4013,7 +4013,6 @@ function saleSheet(sale){
       '<div><span>التاريخ</span><b>' + fullDate(sale.at) + ' · ' + timeLabel(sale.at) + '</b></div>' +
       '<div><span>العميل</span><b>' + esc(c ? c.name : 'عميل نقدي') + '</b></div>' +
       (c && c.phone ? '<div><span>التليفون</span><b class="ltr">' + esc(c.phone) + '</b></div>' : '') +
-      (sale.rep ? '<div><span>المندوب</span><b>' + esc(sale.rep) + '</b></div>' : '') +
     '</div>' +
     '<div class="sh-sep"></div>' +
     '<table class="sh-lines"><thead><tr><th>الصنف</th><th class="n">كمية</th><th class="n">سعر</th><th class="n">إجمالي</th></tr></thead><tbody>';
