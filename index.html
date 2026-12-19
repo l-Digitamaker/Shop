@@ -1266,7 +1266,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v117-final';
+var APP_BUILD = 'v118-receipt-aging';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -4002,6 +4002,7 @@ function saleSheet(sale){
   var c = db.customers.filter(function(x){ return x.id === sale.customerId; })[0];
   var paidNow = salePaid(sale);
   var left = c ? balance(c.id) : (sale.total - paidNow);
+  var ag = agingOf(c, sale, paidNow);
   var out = '<div class="sheet s' + ui.printSize + '">' + sheetHead(sale.kind === 'wholesale' ? 'فاتورة جملة' : 'فاتورة بيع') +
     '<div class="sh-meta">' +
       '<div><span>رقم الفاتورة</span><b class="ltr">#' + saleNo(sale) + '</b></div>' +
@@ -4029,8 +4030,12 @@ function saleSheet(sale){
     '<div class="sh-tot"><span>المدفوع على الفاتورة</span><span>' + money(paidNow) + '</span></div>' +
     '<div class="sh-tot"><span>الباقي أجل على الفاتورة</span><span>' + leftTxt(num(sale.total) - paidNow) + '</span></div>' +
     '<div class="sh-sep"></div>' +
-    '<div class="sh-tot"><span>إجمالي الأجل على العميل</span><span>' + money(Math.max(0, left)) + '</span></div>' +
-    '<div class="sh-foot" style="text-align:start;margin-top:0">«إجمالي الأجل على العميل» = رصيد الحساب كله (فواتير قديمة + الفاتورة دي)، مش الفاتورة دي لوحدها.</div>' +
+    (ag.show
+      ? '<div class="sh-tot"><span>الأجل القديم على العميل</span><span>' + agOld(ag.before, money) + '</span></div>' +
+        '<div class="sh-tot"><span>أجل الفاتورة دي</span><span>' + agInv(ag.inv, money) + '</span></div>' +
+        '<div class="sh-tot big"><span>إجمالي الأجل الحالي</span><span>' + agTot(ag.now, money) + '</span></div>' +
+        '<div class="sh-foot" style="text-align:start;margin-top:0">إجمالي الأجل الحالي = الأجل القديم + أجل الفاتورة دي.</div>'
+      : '<div class="sh-tot"><span>إجمالي الأجل الحالي</span><span>' + agTot(ag.now, money) + '</span></div>') +
     '<div class="sh-sep"></div>' +
     '<div class="sh-foot">شكراً لتعاملكم معنا · البيع لمن هم فوق 18 سنة</div>' +
     (slipFootLine() ? '<div class="sh-foot">' + esc(slipFootLine()) + '</div>' : '') +
@@ -5396,6 +5401,17 @@ function pdBalTxt(v){
   return v < -0.004 ? 'له ' + money(-v) : money(Math.max(0, v));
 }
 /* الباقي بإشارته: سالب يعني العميل دفع أكتر من الفاتورة */
+/* الأجل: القديم + أجل الفاتورة دي = الإجمالي الحالي */
+function agingOf(c, sale, paidNow){
+  var invLeft = Math.round((num(sale.total) - num(paidNow)) * 100) / 100;
+  var balNow = c ? balance(c.id) : invLeft;
+  var before = Math.round((balNow - invLeft) * 100) / 100;
+  return {before:before, inv:invLeft, now:balNow,
+          show:(Math.abs(before) > 0.004 || Math.abs(invLeft) > 0.004)};
+}
+function agOld(v, fmt){ return Math.abs(v) <= 0.004 ? 'مفيش' : (v < 0 ? '−' + fmt(-v) : fmt(v)); }
+function agInv(v, fmt){ return Math.abs(v) <= 0.004 ? 'مدفوعة' : (v < 0 ? '−' + fmt(-v) : fmt(v)); }
+function agTot(v, fmt){ return v < -0.004 ? '−' + fmt(-v) : fmt(v); }
 function leftTxt(left){
   left = Math.round(num(left)*100)/100;
   if(left < -0.004) return '−' + money(-left);
@@ -7635,12 +7651,16 @@ function receiptTextLines(sale){
   L.push({t:'--------------------------------', a:'c'});
   L.push({t:'إجمالي الكمية: ' + qty(Math.round(totUnits * 100) / 100), a:'r'});
   if(c){
-    L.push({t:'الحساب السابق (عليكم): ' + cash(balBefore), a:'r'});
+    var agt = agingOf(c, sale, paidNow);
     L.push({t:'اجمالي الفاتورة: ' + cash(sale.total), a:'r'});
-    L.push({t:'الاجمالي: ' + cash(balBefore + num(sale.total)), a:'r'});
     L.push({t:'المدفوع: ' + cash(paidNow), a:'r'});
-    if(invLeft < -0.004) L.push({t:'الباقي: -' + cash(-invLeft), a:'r'});
-    L.push({t:'الحساب الحالي: ' + cash(balNow), a:'r', big:true, bold:true});
+    if(agt.show){
+      L.push({t:'الأجل القديم على العميل: ' + agOld(agt.before, cash), a:'r'});
+      L.push({t:'أجل الفاتورة دي: ' + agInv(agt.inv, cash), a:'r'});
+      L.push({t:'إجمالي الأجل الحالي: ' + agTot(agt.now, cash), a:'r', big:true, bold:true});
+    } else {
+      L.push({t:'الحساب الحالي: ' + cash(balNow), a:'r', big:true, bold:true});
+    }
   } else {
     L.push({t:'اجمالي الفاتورة: ' + cash(sale.total), a:'r'});
     L.push({t:'المدفوع: ' + cash(paidNow), a:'r'});
@@ -7973,21 +7993,20 @@ function drawInvoiceReceipt(sale){
   docGrid(doc, tcols, trows, 24);
 
   /* رصيد سابق + إجمالي الأجل — للحسابات الآجلة بس */
-  if(c && isCredit){
+  var agd = agingOf(c, sale, paidNow);
+  if(c && agd.show){
     docRule(doc);
-    var arows = [];
-    arows.push({cells:['رصيد سابق', cash(balBefore)], px:24});
-    arows.push({cells:['إجمالي الأجل على العميل', cash(Math.round((balBefore + invCredit) * 100) / 100)], px:28, bold:true});
-    docGrid(doc, tcols, arows, 24);
-  } else if(c){
+    docGrid(doc, tcols, [
+      {cells:['الأجل القديم على العميل', agOld(agd.before, cash)], px:24},
+      {cells:['أجل الفاتورة دي', agInv(agd.inv, cash)], px:24},
+      {cells:['إجمالي الأجل الحالي', agTot(agd.now, cash)], px:28, bold:true}
+    ], 24);
     docRule(doc);
-    docGrid(doc, tcols, [{cells:['الحساب الحالي', cash(balNow)], px:24, bold:true}], 24);
+  } else {
+    docRule(doc);
+    docCenter(doc, 'الإجمالي: ' + cash(sale.total), 30, '700');
+    docRule(doc);
   }
-
-  /* الإجمالي النهائي بشكل بارز */
-  docRule(doc);
-  docCenter(doc, (isCredit ? 'الأجل بعد الفاتورة: ' : 'الإجمالي: ') + cash(isCredit ? balNow : sale.total), 30, '700');
-  docRule(doc);
 
   docCenter(doc, 'شكراً لتعاملكم معنا', 24, '600');
   docCenter(doc, 'البيع لمن هم فوق 18 سنة', 20, '400');
