@@ -21,8 +21,12 @@
      المقارنة بالنسخة اللي وصلت من السيرفر بتصلّح نفسها لوحدها. */
   S.pendingCount = function(){
     var n = 0;
+    /* المندوب مالوش كتابة في الأصناف ولا الموردين ولا فواتير التوريد،
+       فأي سجل محلي منها مش «مستني يترفع» — كان بيخلي العدّاد عالق للأبد. */
+    var repRO = {products:1, suppliers:1, supplies:1};
     ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies'].forEach(function(col){
       if(S.blocked[col]) return;
+      if(iAmRep() && repRO[col]) return;
       var arr = collArr(col);
       for(var i = 0; i < arr.length; i++){
         var rec = arr[i];
@@ -244,7 +248,8 @@
     return col === 'products' ? db.products : col === 'customers' ? db.customers :
            col === 'sales' ? db.sales : col === 'payments' ? db.payments :
            col === 'allocs' ? (db.allocs || []) : col === 'expenses' ? (db.expenses || []) :
-           col === 'suppliers' ? (db.suppliers || []) : col === 'supplies' ? (db.supplies || []) : db.moves;
+           col === 'suppliers' ? (db.suppliers || []) : col === 'supplies' ? (db.supplies || []) :
+           col === 'costs' ? (db.costs || []) : db.moves;
   }
   function findRec(col, id){
     var a = collArr(col);
@@ -272,6 +277,14 @@
     /* المندوب مايشوفش موردين ولا فواتير توريد ولا أسعار شراء */
     if((db.suppliers || []).length){ db.suppliers = []; ch = true; }
     if((db.supplies || []).length){ db.supplies = []; ch = true; }
+    /* سجلات التكلفة المنفصلة مالهاش لازمة على جهاز المندوب */
+    if((db.costs || []).length){ db.costs = []; ch = true; }
+    /* توافق: فواتير قديمة فيها التكلفة جوه السطر — بتتشال من نسخة المندوب */
+    (db.sales || []).forEach(function(sl){
+      (sl.lines || []).forEach(function(l){
+        if(l && (l.unitCostAtSale !== undefined && l.unitCostAtSale !== null)){ delete l.unitCostAtSale; ch = true; }
+      });
+    });
     return ch;
   }
   function mergeDoc(col, id, data){
@@ -433,7 +446,9 @@
     }, function(e){}));
     setTimeout(function(){
       if(!S.shopId) return;
-      ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies'].forEach(function(c){ watch(c, 0); });
+      var watchCols = ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies'];
+      if(!iAmRep()) watchCols.push('costs');
+      watchCols.forEach(function(c){ watch(c, 0); });
       watchMembers();
     }, 400);
     if(S.member && S.member.role === 'owner' && S.user && S.user.uid && db.shop && db.shop.name){
