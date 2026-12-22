@@ -135,6 +135,15 @@
   function loadingScreen(){
     return '<div class="panel"><p class="note" style="margin:0">بنجهّز التزامن...</p></div>';
   }
+  /* شاشة «مش قادرين نتأكد من صلاحيتك»: بتظهر بدل ما البرنامج يفتح بشاشات مندوب
+     لصاحب محل عضويتـه ما وصلتش. مفيش أي بيانات بتتعرض وراها. */
+  function verifyScreen(){
+    return '<div class="panel"><div class="head"><b>مش قادرين نتأكد من صلاحيتك</b></div>' +
+      '<p class="note" style="margin:0 0 10px">الجهاز متصل، لكن بيانات عضويتك في المحل ما وصلتش. ' +
+      'البرنامج ما بيفتحش بشاشات أقل من صلاحيتك عشان ما تشوفش أقل من حقك.</p>' +
+      '<div class="actions"><button class="primary" data-act="sync-retry">حاول تاني</button></div>' +
+      '<p class="note" style="margin:10px 0 0">لو فضلت تظهر، اقفل البرنامج وافتحه والنت شغال.</p></div>';
+  }
   function loginScreen(){
     var signup = S.view === 'signup';
     var out = '<div class="panel"><div class="head"><b>' + (signup ? 'حساب جديد' : 'دخول') + '</b></div>';
@@ -179,7 +188,20 @@
     var local = !!(S.shopId || S.local);
     var out = null;
     if(S.loggedOut && !S.user) out = loginScreen();      /* خروج صريح */
-    else if(local) out = null;                            /* عندنا جلسة محفوظة: البرنامج يفتح على طول */
+    else if(local){
+      /* جلسة محفوظة: لو داخل بحساب ولسه ما اتأكدناش من العضوية، نستنى بدل ما نعرض شاشات المالك */
+      if(!S.bootAt) S.bootAt = Date.now();
+      var waited = Date.now() - S.bootAt;
+      var online = navigator.onLine;
+      if(S.user && !S.memberLoaded && online){
+        /* لسه بنستنى العضوية */
+        if(waited < 6000) out = loadingScreen();
+        /* لو عندنا دور محفوظ على الجهاز من آخر مرة: بنفتح بيه (مالك يفضل مالك) */
+        else out = S.member ? null : verifyScreen();
+      } else {
+        out = null;
+      }
+    }
     else if(!S.ready) out = loadingScreen();              /* أول فتح على الجهاز ولسه بنشوف مين صاحبه */
     else if(!S.user) out = loginScreen();
     else out = joinScreen();
@@ -331,6 +353,12 @@
       });
     }
     if(!loc){ putRec(col, rec); return true; }
+    /* P1-2: عندنا تعديل محلي ما اتأكدش رفعه — بنحافظ عليه بدل ما نسحقه بنسخة السحابة.
+       بنرفع updatedAt بتاعه عشان pushAll يرفعه حتى لو ساعة السحابة متقدمة. */
+    if(dirty[col + ':' + String(id)]){
+      loc.updatedAt = Math.max(num(loc.updatedAt) || 0, num(rec.updatedAt) || 0) + 1;
+      return false;
+    }
     if(num(rec.updatedAt) > num(loc.updatedAt)){ putRec(col, rec); return true; }
     return false;
   }
@@ -338,6 +366,14 @@
   /* مجموعات السيرفر بيرفضها بالصلاحيات (suppliers/supplies حاليًا).
      بنعلّمها في الذاكرة بس — مش محفوظة على الجهاز — عشان أول ما الصلاحية تتظبط
      وتفتح البرنامج تاني، بيرجع يجرب يرفع لوحده من غير أي خطوة من المستخدم. */
+  /* P1-2: تعديلات محلية لسه ما اتأكدش رفعها. محفوظة على الجهاز، عشان لو جهاز
+     ساعته متأخرة ما يخسرش تعديله لما نسخة السحابة توصل. مفيش أي حقل جديد على السجلات
+     (قواعد فايربيز بترفض أي حقل جديد على الفواتير)، فالحالة دي محلية بس. */
+  var DIRTY_KEY = 'shop-sync-dirty-v1';
+  var dirty = {};
+  try{ dirty = JSON.parse(window.localStorage.getItem(DIRTY_KEY) || '{}') || {}; }catch(e){ dirty = {}; }
+  function saveDirty(){ try{ window.localStorage.setItem(DIRTY_KEY, JSON.stringify(dirty)); }catch(e){} }
+
   S.blocked = {};
   try{ window.localStorage.removeItem('shop-sync-blocked-v1'); }catch(e){}
   function markBlocked(col){ S.blocked[col] = 1; }
@@ -372,8 +408,10 @@
     if(loc) loc.updatedAt = copy.updatedAt;
     var lkey = col + ':' + String(rec.id);
     localPending[lkey] = nowMs(); S.pending = S.pendingCount(); rBulk();
+    dirty[lkey] = nowMs(); saveDirty();
     store.collection('shops').doc(S.shopId).collection(col).doc(String(rec.id)).set(copy).then(function(){
       delete localPending[lkey];
+      delete dirty[lkey]; saveDirty();
       S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
       S.pending = S.pendingCount();
       if(S.online === false){ S.online = true; }
@@ -401,7 +439,7 @@
       if(S.blocked[col]) return;
       collArr(col).forEach(function(rec){
         var rem = remote[col] ? remote[col][String(rec.id)] : undefined;
-        if(rem === undefined || num(rec.updatedAt) > num(rem)) S.push(col, rec);
+        if(rem === undefined || num(rec.updatedAt) > num(rem) || dirty[col + ':' + String(rec.id)]) S.push(col, rec);
       });
     });
   }
@@ -578,7 +616,7 @@
       })
       .then(function(){ return waitServer(shopRef.collection('members').doc(S.user.uid)); })
       .then(function(){
-        S.member = {name:myName(), role:'owner', email:S.user.email || ''};
+        S.member = {name:myName(), role:'owner', email:S.user.email || ''}; S.memberLoaded = true;
         S.shopId = shopId; S.code = code; S.busy = false;
         saveShopId(shopId);
         remember(S.user.uid, shopId, code, S.member.name, 'owner');
@@ -601,7 +639,7 @@
         .set({uid:S.user.uid, email:S.user.email || '', name:myName(), role:'rep', shopId:shopId, code:code, at:nowMs(), updatedAt:nowMs()})
         .then(function(){ return waitServer(store.collection('shops').doc(shopId).collection('members').doc(S.user.uid)); })
         .then(function(){
-          S.member = {name:myName(), role:'rep', email:S.user.email || ''};
+          S.member = {name:myName(), role:'rep', email:S.user.email || ''}; S.memberLoaded = true;
           S.shopId = shopId; S.code = code; S.busy = false;
           saveShopId(shopId);
           remember(S.user.uid, shopId, code, S.member.name, 'rep');
@@ -640,6 +678,7 @@
 
   function enterShop(shopId, data, fallback){
     var m = data || {};
+    S.memberLoaded = true;
     S.member = {name:m.name || (fallback && fallback.name) || '', role:m.role || (fallback && fallback.role) || 'rep',
                 email:m.email || (S.user && S.user.email) || '', code:m.code || (fallback && fallback.code) || ''};
     S.shopId = shopId;
