@@ -1349,7 +1349,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v131-costfix';
+var APP_BUILD = 'v132-auditfix';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1387,6 +1387,8 @@ function adjSum(customerId){
 /* موجب = اللي عليه زاد، سالب = نقص */
 function addCustAdjust(c, amount, reason){
   if(!c) return null;
+  amount = moneyIn(amount);
+  if(amount === null || amount === 0) return null;   /* رقم غلط: مفيش تسوية */
   var rec = {id:uid('adj'), at:new Date().toISOString(), amount:Math.round(num(amount)*100)/100,
              reason:String(reason||'').trim().slice(0,60), by:(repName() || 'صاحب المحل'), byUid:myUid(), updatedAt:Date.now()};
   c.adjusts = custAdjusts(c).concat([rec]);
@@ -1605,11 +1607,58 @@ function paymentIsMine(p){
   return (p.rep || '') === repName();
 }
 /* هل الجهاز ده لصاحب المحل؟ لو مفيش تزامن، كل حاجة متاحة زي الأول */
-function amOwner(){
-  if(!window.SYNC || !window.SYNC.on || !window.SYNC.member || !window.SYNC.member.role) return true;
-  return window.SYNC.member.role === 'owner';
+var MAX_MONEY = 100000000;   /* 100 مليون: حماية من رقم شاذ أو NaN */
+function moneyIn(v){
+  var n = Number(v);
+  if(!isFinite(n) || Math.abs(n) > MAX_MONEY) return null;
+  return Math.round(n*100)/100;
 }
-function syncRec(col, rec){ try{ if(window.SYNC && window.SYNC.push) window.SYNC.push(col, rec); }catch(e){} }
+function amOwner(){
+  /* نسخة مستقلة بدون مزامنة (معاينة/جهاز واحد) = مالك */
+  if(!window.SYNC || !window.SYNC.on) return true;
+  /* مزامنة شغالة: مفيش عضوية أو مفيش دور = مش مالك (fail-closed) */
+  return !!(window.SYNC.member && window.SYNC.member.role === 'owner');
+}
+/* P1-3: بنكتب كل حاجة على الجهاز الأول، وبعد الحفظ بنرفع. لو النت قطع أو التطبيق اتقفل
+   في النص، مفيش حاجة اترفعت ناقصة: إما الاتنين (الفاتورة وحركاتها) اتحفظوا محليًا
+   وبيترفعوا في أول مزامنة، أو مفيش حاجة اترفعت خالص. */
+var _syncDefer = null;
+function syncRec(col, rec){
+  if(_syncDefer){ _syncDefer.push([col, rec]); return; }
+  try{ if(window.SYNC && window.SYNC.push) window.SYNC.push(col, rec); }catch(e){}
+}
+function flushDeferredSync(){
+  var q = _syncDefer; _syncDefer = null;
+  (q || []).forEach(function(p){ try{ if(window.SYNC && window.SYNC.push) window.SYNC.push(p[0], p[1]); }catch(e){} });
+}
+/* P1-3 إصلاح: فاتورة محفوظة من غير حركات مخزون (انقطاع نص الحفظ في نسخة قديمة)
+   بتكمّل نفسها أول ما البرنامج يفتح. مفيش تكرار: بنشوف حركة موجودة بنفس رقم الفاتورة. */
+var _repairDone = false;
+function repairHalfSales(){
+  if(_repairDone) return 0;
+  _repairDone = true;
+  var fixed = 0, cutoff = Date.now() - 30 * 86400000;
+  (db.sales || []).forEach(function(s){
+    if(!s || !s.id || !s.lines || !s.lines.length) return;
+    var at = Date.parse(s.at || '') || 0;
+    if(at < cutoff) return;
+    var has = (db.moves || []).some(function(m){ return String(m.ref || '') === String(s.id); });
+    if(has) return;
+    var made = 0;
+    s.lines.forEach(function(l){
+      var p = db.products.filter(function(x){ return x.id === l.productId; })[0];
+      if(!p) return;
+      var units = l.unit === 'carton' ? num(l.qty) * (num(l.per) || cartonOf(p)) : num(l.qty);
+      if(!units) return;
+      var sign = num(l.qty) < 0 ? 1 : -1;   /* المرتجع بيرجّع للمخزن */
+      var mv = addMove(l.productId, sign * Math.abs(units), (s.kind === 'return' ? 'return' : 'sale'), 'إصلاح تلقائي', s.id);
+      if(mv){ syncRec('moves', mv); made++; }
+    });
+    if(made) fixed++;
+  });
+  if(fixed){ saveDB(); }
+  return fixed;
+}
 function addMove(productId, delta, kind, note, ref, cost, forRepUid){
   if(!delta) return null;
   var m = {id:uid('mv'), productId:productId, qty:delta, kind:kind||'adjust', at:new Date().toISOString(),
@@ -2024,6 +2073,7 @@ function panelKey(){
 }
 function render(){
   closeSearchMenu();
+  try{ repairHalfSales(); }catch(e){}
   if(document.body && document.body.classList) document.body.classList.remove('ipop-open');
   if(window.SYNC && window.SYNC.gate){
     var g = window.SYNC.gate();
@@ -3701,6 +3751,8 @@ function curMix(){
   return ui.payMix;
 }
 function recordPayment(customerId, amount, saleId, method){
+  amount = moneyIn(amount);
+  if(amount === null || amount === 0) return null;   /* رقم غلط أو صفر: مفيش حركة فلوس */
   var _before = customerId ? balance(customerId) : 0;
   var pm = {id:uid('pay'), customerId:customerId, at:new Date().toISOString(),
             amount:Math.round(amount*100)/100, method:payMethodId(method),
@@ -9550,6 +9602,11 @@ document.addEventListener('click', function(ev){
       if(hits.length === 1) prod2 = hits[0];
     }
     if(!prod2){ alertBox('اختار الصنف من القايمة الأول، وبعدين دوس «اضف».'); return; }
+    var ohNow = !amOwner() ? repOnHand(myUid(), prod2) : stockOf(prod2);
+    if(ohNow !== null && ohNow !== undefined && ohNow < -0.0001){
+      alertBox('رصيد «' + prod2.name + '» بقى سالب (' + fmtQ(ohNow) + ') بعد آخر مزامنة. اعدّ الجرد أو صحّح الرصيد قبل البيع.');
+      return;
+    }
     if(saleCap(prod2) <= 0){ alertBox('«' + prod2.name + '» مخزونه خلص.'); return; }
     var capAdd = saleCap(prod2), uAdd = unitOfProduct(prod2);
     var maxAdd = uAdd === 'carton' ? (capAdd / cartonOf(prod2)) : capAdd;
@@ -9967,6 +10024,9 @@ document.addEventListener('click', function(ev){
         sale.over = {limit:lim, before:Math.max(0,before), after:afterBal, reason:String(ui.overReason || ''),
                      by:actorName(), byUid:myUid(), at:new Date().toISOString()};
       }
+      _syncDefer = [];
+      var _savedLocally = false;
+      try{
       db.sales.push(sale);
       setSaleCosts(sale, saleCosts);
       chosen.forEach(function(p){
@@ -9996,10 +10056,16 @@ document.addEventListener('click', function(ev){
         });
       }
       var doneUnits = chosen.reduce(function(a,p){ return a + singlesOfProduct(p, ui.cart[p.id]||0); },0);
+      saveDB(); _savedLocally = true;
       ui.cart = {}; ui.cartC = {}; ui.cartPrice = {}; ui.unit = {}; ui.salePaid = null; ui.payMix = null; ui.payDlg = false; ui.saleCustomer = null; ui.custQuery = ''; ui.cashMode = false; ui.saleDiscount = 0; ui.saleAck = null; ui.overReason = ''; ui.overDlg = null; ui.costDlg = null;
       ui.done = {total:sum, paid:paidNow, name:(cust ? cust.name : 'عميل نقدي'), balance:Math.round((before + sum - paidNow)*100)/100,
                  saleId:sale.id, no:sale.no, units:doneUnits};
-      saveDB(); render();
+      saveDB(); _savedLocally = true;
+      } finally {
+        /* بنرفع بس بعد ما الحفظ المحلي نجح. لو فشل، بنلغي الرفع كله — أحسن من نص حفظ. */
+        if(_savedLocally) flushDeferredSync(); else _syncDefer = null;
+      }
+      render();
       /* الفاتورة مش بتتقفل غير بتأكيد الطباعة أو تخطيها، وبعدها بس تبدأ فاتورة جديدة */
       bt.status = ''; bt.ok = false; bt.ms = 0; bt.chunks = 0;
       ppSet(sale.id); ui.printState = 'idle'; ui.done = null; render();
