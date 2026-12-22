@@ -24,7 +24,7 @@
     /* المندوب مالوش كتابة في الأصناف ولا الموردين ولا فواتير التوريد،
        فأي سجل محلي منها مش «مستني يترفع» — كان بيخلي العدّاد عالق للأبد. */
     var repRO = {products:1, suppliers:1, supplies:1};
-    ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies'].forEach(function(col){
+    ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies','costs'].forEach(function(col){
       if(S.blocked[col]) return;
       if(iAmRep() && repRO[col]) return;
       var arr = collArr(col);
@@ -312,6 +312,11 @@
     if(iAmRep() && (col === 'suppliers' || col === 'supplies')) return false;
     if(col === 'products'){
       if(iAmRep()) delete rec.cost;
+      /* مستند صنف جاي من جهاز مندوب (أو من غير سعر شراء) ما يمسحش السعر الموجود هنا */
+      else if(!Object.prototype.hasOwnProperty.call(rec, 'cost')){
+        var locP = findRec('products', id);
+        if(locP && num(locP.cost) > 0) rec.cost = num(locP.cost);
+      }
       rec.base = num(rec.base);
       rec.baseAt = String(rec.baseAt || '');
       rec.price = num(rec.price);
@@ -392,7 +397,7 @@
   function pushAll(){
     if(pushedAll) return;
     pushedAll = true;
-    ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies'].forEach(function(col){
+    ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies','costs'].forEach(function(col){
       if(S.blocked[col]) return;
       collArr(col).forEach(function(rec){
         var rem = remote[col] ? remote[col][String(rec.id)] : undefined;
