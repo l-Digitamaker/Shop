@@ -1349,7 +1349,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v132-auditfix';
+var APP_BUILD = 'v133-supply';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1513,6 +1513,19 @@ function allocAvailable(repUid, productId){
   if(!p) return 0;
   return Math.round((stockOf(p) - otherRepsOnHand(repUid, productId)) * 100) / 100;
 }
+/* اللي مع كل المناديب من صنف معين (توريد متسلّم) */
+function allRepsOnHand(productId){
+  var seen = {}, total = 0;
+  (db.allocs || []).filter(function(a){ return a.status === 'handed'; }).sort(allocDesc).forEach(function(a){
+    if(seen[a.repUid]) return;
+    seen[a.repUid] = 1;
+    var oh = repOnHand(a.repUid, {id: productId});
+    if(oh > 0) total += oh;
+  });
+  return Math.round(total * 100) / 100;
+}
+/* المتاح فعلاً في المحل لطلب توريد جديد = المخزن − اللي مع كل المناديب */
+function shopFreeStock(p){ return p ? Math.round((stockOf(p) - allRepsOnHand(p.id)) * 100) / 100 : 0; }
 /* سقف الكمية في الفاتورة: للمندوب اللي معاه توريد = اللي معاه، ولصاحب المحل = المخزن */
 function saleCap(p){
   /* المندوب بيبيع من اللي معاه هو بس. لو مفيش توريد يبقى صفر — عمره ما يشوف مخزن المحل. */
@@ -1679,7 +1692,7 @@ function logEvent(kind, productId, name, detail, saleNo){
   syncRec('moves', m);
   return m;
 }
-var LOG_KINDS = ['price', 'pdel', 'prestore', 'adjust', 'expense', 'saleedit', 'saledel'];
+var LOG_KINDS = ['price', 'pdel', 'prestore', 'adjust', 'expense', 'saleedit', 'saledel', 'supplyreq', 'supplywd'];
 function logEntries(){
   return db.moves.filter(function(m){ return LOG_KINDS.indexOf(m.kind) >= 0; })
     .sort(function(a,b){ return a.at < b.at ? 1 : -1; });
@@ -2149,6 +2162,7 @@ function render(){
   else if(ui.screen === 'printer') app.innerHTML = viewPrinter();
   else if(ui.screen === 'paper') app.innerHTML = viewPaper();
   else if(ui.screen === 'alloc') app.innerHTML = viewAlloc();
+  else if(ui.screen === 'repsupply') app.innerHTML = viewRepSupply();
   else if(ui.screen === 'mine') app.innerHTML = viewMine();
   else if(ui.screen === 'paidit') app.innerHTML = viewPaidEdit();
   else if(ui.screen === 'repstocks') app.innerHTML = viewRepStocks();
@@ -2817,6 +2831,120 @@ function viewAlloc(){
   out += '</div>';
   return out;
 }
+/* ===== طلب توريد من المندوب (٢٣ ديسمبر) =====
+   المندوب بيطلب أصناف، والكميات بتتحول لبضاعته في نفس اللحظة وبتنقص من المتاح في المحل.
+   مفيش حركة مخزون هنا (نفس منطق تسليم التوريد): المخزن بيتحسب ناقص اللي مع المناديب. */
+function viewRepSupply(){
+  var out = backBar() + '<h2>طلب توريد</h2>';
+  out += '<p class="note" style="margin:-4px 0 10px">اختار الأصناف والكميات. الكمية بتتحول لبضاعتك على طول، ومخزن المحل ما بينقصش غير لما تبيع. الطلب محدود بالمتاح في المحل دلوقتي.</p>';
+  if(ui.rsMsg) out += '<p class="banner ' + (ui.rsBad ? 'bad' : 'ok') + '">' + esc(ui.rsMsg) + '</p>';
+  out += '<div>';
+  db.products.filter(function(p){ return p.price > 0; }).forEach(function(p){
+    var free = Math.max(0, shopFreeStock(p));
+    out += '<div class="arow"><span class="an">' + esc(p.name) + '<span class="ad">متاح في المحل ' + fmtQ(free) + ' خرطوشة</span></span>' +
+      '<input inputmode="decimal" data-act="rs-qty" data-id="' + p.id + '" value="" placeholder="0"' + (free <= 0 ? ' disabled' : '') + '></div>';
+  });
+  out += '</div><div class="actions"><button class="primary" data-act="rs-send">ابعت الطلب</button></div>';
+  return out;
+}
+function repSupplyRequest(){
+  var me = myUid();
+  if(!me){ alertBox('لازم تدخل بحسابك الأول عشان تطلب توريد.'); return; }
+  var lines = [];
+  Array.prototype.forEach.call(document.querySelectorAll('[data-act="rs-qty"]'), function(inp){
+    var q = parseNum(inp.value);
+    if(q && q > 0) lines.push({productId: inp.getAttribute('data-id'), qty: Math.round(q * 100) / 100});
+  });
+  if(!lines.length){ ui.rsMsg = 'اكتب كمية جنب صنف واحد على الأقل.'; ui.rsBad = true; render(); return; }
+  /* سقف الطلب = المتاح في المحل في لحظة الطلب: المخزن ناقص اللي مع كل المناديب،
+     عشان البضاعة اللي مع مندوب ما تتحسبش مرتين. الطلب الأكبر بيترفض برسالة واضحة. */
+  var over = [];
+  lines.forEach(function(l){
+    var p = db.products.filter(function(x){ return x.id === l.productId; })[0];
+    if(!p) return;
+    var free = shopFreeStock(p);
+    if(l.qty > free + 0.0001) over.push({name: p.name, want: l.qty, free: Math.max(0, free)});
+  });
+  if(over.length){
+    ui.rsMsg = 'مش هينفع: ' + over.map(function(b){
+      return '«' + b.name + '» طلبت ' + qty(b.want) + ' والمتاح في المحل ' + qty(b.free);
+    }).join(' · ') + '. قلّل الكمية أو خد الباقي بعد ما صاحب المحل يورّد.';
+    ui.rsBad = true; render(); return;
+  }
+  var day = todayKey(), now = new Date().toISOString();
+  var cur = repDayAlloc(me, day);
+  var fresh = !cur;
+  if(!cur){
+    cur = {id: uid('al'), repUid: me, repName: (repName() || 'مندوب'), day: day, at: now, status: 'handed', lines: [], batches: [], updatedAt: Date.now()};
+    db.allocs.push(cur);
+  }
+  cur.lines = cur.lines || [];
+  lines.forEach(function(l){
+    var line = cur.lines.filter(function(x){ return x.productId === l.productId; })[0];
+    if(line) line.qty = Math.round((num(line.qty) + l.qty) * 100) / 100;
+    else cur.lines.push({productId: l.productId, qty: l.qty});
+  });
+  cur.batches = fresh ? [] : allocBatches(cur);   /* توريد جديد من طلب المندوب: مفيش «تسليم» وهمي */
+  cur.batches.push({at: now, kind: 'req', by: (repName() || ''), lines: lines.map(function(l){ return {productId: l.productId, qty: l.qty}; })});
+  cur.updatedAt = Date.now();
+  syncRec('allocs', cur);
+  saveDB();
+  logEvent('supplyreq', '', (repName() || 'مندوب'), 'طلب توريد: ' + lines.map(function(l){
+    var p = db.products.filter(function(x){ return x.id === l.productId; })[0];
+    return (p ? p.name : 'صنف') + ' ' + qty(l.qty);
+  }).join(' · '));
+  ui.rsMsg = 'اتسجل الطلب: ' + qty(lines.reduce(function(a, l){ return a + l.qty; }, 0)) + ' خرطوشة بقت في بضاعتك.';
+  ui.rsBad = false;
+  render();
+}
+/* سحب من توريد مندوب (للمالك): بيرجع الكمية للمخزن، ومينفعش ينزل تحت الصفر */
+function allocWithdraw(){
+  if(!amOwner() || !ui.allocUid) return;
+  var rid = ui.allocUid, day = todayKey();
+  var cur = repDayAlloc(rid, day);
+  if(!cur || cur.status !== 'handed'){ alertBox('مفيش توريد متسلّم النهاردة للمندوب ده.'); return; }
+  var whyEl = document.getElementById('alloc-why');
+  var why = whyEl ? String(whyEl.value || '').trim().slice(0, 80) : '';
+  if(!why){ alertBox('اكتب سبب السحب الأول.'); return; }
+  var lines = [];
+  Array.prototype.forEach.call(document.querySelectorAll('[data-act="alloc-add-qty"]'), function(inp){
+    var q = parseNum(inp.value);
+    if(q && q > 0) lines.push({productId: inp.getAttribute('data-id'), qty: Math.round(q * 100) / 100});
+  });
+  if(!lines.length){ alertBox('اكتب الكمية اللي عايز تسحبها جنب الصنف.'); return; }
+  var bad = [];
+  lines.forEach(function(l){
+    var p = db.products.filter(function(x){ return x.id === l.productId; })[0];
+    if(!p) return;
+    var left = repOnHand(rid, p);
+    if(l.qty > left + 0.0001) bad.push({name: p.name, want: l.qty, left: Math.max(0, left)});
+  });
+  if(bad.length){
+    ui.allocMsg = 'مش هينفع تسحب أكتر من اللي معاه: ' + bad.map(function(b){
+      return '«' + b.name + '» طلبت ' + qty(b.want) + ' والفاضل معاه ' + qty(b.left);
+    }).join(' · ') + '.';
+    ui.allocBad = true; render(); return;
+  }
+  var now = new Date().toISOString();
+  cur.lines = cur.lines || [];
+  lines.forEach(function(l){
+    var line = cur.lines.filter(function(x){ return x.productId === l.productId; })[0];
+    if(line) line.qty = Math.round((num(line.qty) - l.qty) * 100) / 100;
+  });
+  cur.batches = allocBatches(cur);
+  cur.batches.push({at: now, kind: 'withdraw', by: actorName(), note: why,
+    lines: lines.map(function(l){ return {productId: l.productId, qty: -l.qty}; })});
+  cur.updatedAt = Date.now();
+  syncRec('allocs', cur);
+  saveDB();
+  logEvent('supplywd', '', repNameByUid(rid), 'سحب من توريد ' + repNameByUid(rid) + ': ' + lines.map(function(l){
+    var p = db.products.filter(function(x){ return x.id === l.productId; })[0];
+    return (p ? p.name : 'صنف') + ' ' + qty(l.qty);
+  }).join(' · ') + ' — ' + why);
+  ui.allocMsg = 'اتسحب من ' + repNameByUid(rid) + ' ورجع للمخزن: ' + qty(lines.reduce(function(a, l){ return a + l.qty; }, 0)) + ' خرطوشة.';
+  ui.allocBad = false; ui.allocMode = 'add';
+  render();
+}
 /* آخر توريد اتسلّم فعلاً (يوم سابق) — بنفتح بيه شاشة التوريد جاهزة */
 function lastHandedAlloc(uid){
   return (db.allocs || []).filter(function(a){
@@ -2863,14 +2991,21 @@ function allocPanel(uid){
     out += '<div class="actions"><button class="ghost" data-act="alloc-yest">نفس توريد أمس</button></div>';
   } else {
     var bList = allocBatches(cur);
-    out += '<div class="paytotal" style="margin:12px 0 4px"><span>هتزوّد بكام</span><b id="alloc-add-total">' + qty(allocAddTotal()) + ' خرطوشة</b></div>';
-    out += '<div class="actions"><button class="primary" data-act="alloc-add">زوّد توريد النهاردة</button></div>';
+    out += '<div class="paytotal" style="margin:12px 0 4px"><span>' + (ui.allocMode === 'withdraw' ? 'هتسحب كام' : 'هتزوّد بكام') + '</span><b id="alloc-add-total">' + qty(allocAddTotal()) + ' خرطوشة</b></div>';
+    if(ui.allocMode === 'withdraw'){
+      out += '<label class="field"><span>سبب السحب</span><input id="alloc-why" placeholder="مثال: بضاعة راجعة للمخزن" maxlength="80"></label>';
+      out += '<div class="actions"><button class="primary" data-act="alloc-withdraw">اسحب الكميات دي للمخزن</button>' +
+        '<button class="secondary" data-act="alloc-mode" data-id="add">رجوع للتزويد</button></div>';
+    } else {
+      out += '<div class="actions"><button class="primary" data-act="alloc-add">زوّد توريد النهاردة</button>' +
+        '<button class="secondary" data-act="alloc-mode" data-id="withdraw">سحب من التوريد</button></div>';
+    }
     out += '<div class="panel" style="margin:10px 0 0;padding:10px 12px">' +
       '<div class="paytotal" style="margin:0 0 6px"><span>توريد النهاردة</span><b>' + qty(bList.reduce(function(x,b){ return x + allocBatchUnits(b); }, 0)) + ' خرطوشة</b></div>' +
       '<p class="note" style="margin:0 0 4px">اتسلّم على ' + qty(bList.length) + ' ' + (bList.length === 1 ? 'مرة' : 'مرات') + ':</p>' +
       bList.map(function(b){
-        return '<div class="arow" style="padding:5px 0"><span class="an">' + (b.kind === 'fix' ? 'تصحيح كميات' : (b.kind === 'add' ? 'إضافة' : 'تسليم')) + ' ' + timeLabel(b.at) +
-          '<span class="ad">' + esc((b.lines || []).filter(function(l){ return num(l.qty) > 0; }).map(function(l){
+        return '<div class="arow" style="padding:5px 0"><span class="an">' + (b.kind === 'fix' ? 'تصحيح كميات' : (b.kind === 'add' ? 'إضافة' : (b.kind === 'req' ? 'طلب مندوب' : (b.kind === 'withdraw' ? 'سحب للمخزن' : 'تسليم')))) + (b.by ? ' · ' + esc(b.by) : '') + (b.note ? ' · ' + esc(b.note) : '') + ' ' + timeLabel(b.at) +
+          '<span class="ad">' + esc((b.lines || []).filter(function(l){ return num(l.qty) !== 0; }).map(function(l){
             var pp = db.products.filter(function(x){ return x.id === l.productId; })[0];
             return (pp ? pp.name : 'صنف') + ' ' + qty(l.qty);
           }).join(' · ')) + '</span></span>' +
@@ -3103,7 +3238,7 @@ function viewMine(){
   var uid = myUid();
   var a = repHandedAlloc(uid);
   var out = '<h2>بضاعتي</h2>';
-  if(!a) return out + '<div class="panel"><p class="note" style="margin:0">لسه مفيش توريد ليك. صاحب المحل بيسلّمك بضاعة أول اليوم، وبعدها هتلاقي الكميات هنا وفي شاشة البيع.</p></div>';
+  if(!a) return out + '<div class="actions"><button class="primary" data-act="open-repsupply">طلب توريد</button></div>' + '<div class="panel"><p class="note" style="margin:0">لسه مفيش توريد ليك. صاحب المحل بيسلّمك بضاعة أول اليوم، وبعدها هتلاقي الكميات هنا وفي شاشة البيع.</p></div>';
   var left = 0, sold = 0, rows = '';
   db.products.forEach(function(p){
     var q = allocLineQty(a, p.id);
@@ -3119,7 +3254,8 @@ function viewMine(){
     '<p class="note" style="margin:0 0 10px">توريد ' + shortDate(a.at) + ' · ' + timeLabel(a.at) + (function(){ var n = allocBatches(a).filter(function(b){ return b.kind === 'add'; }).length;
                 return n === 0 ? '' : (n === 1 ? ' · اتزوّد مرة النهاردة' : ' · اتزوّد ' + qty(n) + ' مرات النهاردة'); })() + '</p>' +
     '<div class="stats"><div class="stat"><span>اتسلّم</span><b>' + qty(left + sold) + '</b></div>' +
-    '<div class="stat"><span>اتباع</span><b>' + qty(sold) + '</b></div></div>' + rows + '</div>';
+    '<div class="stat"><span>اتباع</span><b>' + qty(sold) + '</b></div></div>' + rows +
+    '<div class="actions" style="margin-top:10px"><button class="primary" data-act="open-repsupply">طلب توريد</button></div></div>';
   out += settleBox(uid, todayKey(), false);
   out += '<p class="note">الكميات دي اللي معاك انت بس، وبتتحدد من صاحب المحل أول اليوم. لو صنف خلص من عندك مش هيظهر في شاشة البيع.</p>';
   return out;
@@ -8899,6 +9035,10 @@ document.addEventListener('click', function(ev){
     else if(dkind === 'collect'){ if(did){ ui.screen = 'statement'; ui.stId = did; render(); } }
     else { ui.screen = 'expenses'; render(); }
   }
+  else if(act === 'open-repsupply'){ ui.screen = 'repsupply'; ui.rsMsg = ''; ui.rsBad = false; render(); }
+  else if(act === 'rs-send'){ repSupplyRequest(); }
+  else if(act === 'alloc-withdraw'){ allocWithdraw(); }
+  else if(act === 'alloc-mode'){ ui.allocMode = (el.getAttribute('data-id') === 'withdraw') ? 'withdraw' : 'add'; ui.allocMsg = ''; ui.allocBad = false; render(); }
   else if(act === 'alloc-save'){ allocSave(false); }
   else if(act === 'alloc-add'){ allocAdd(); }
   else if(act === 'alloc-hand'){ allocSave(true); }
