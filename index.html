@@ -1349,7 +1349,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v135-guards';
+var APP_BUILD = 'v134-supplyfix';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -1685,7 +1685,6 @@ function addMove(productId, delta, kind, note, ref, cost, forRepUid){
 /* سجل التغييرات: مين غيّر سعر أو كمية أو شال صنف، وامتى.
    بيتسجل في نفس مجموعة حركات المخزن بكمية صفر، فبيتزامن مع الأجهزة من غير أي تغيير في السيرفر. */
 function logEvent(kind, productId, name, detail, saleNo){
-  ensureCols();
   var m = {id:uid('lg'), productId:String(productId || ''), name:String(name || ''), qty:0, kind:kind,
            at:new Date().toISOString(), note:String(detail || ''), saleNo:String(saleNo === undefined || saleNo === null ? '' : saleNo),
            rep:repName(), repUid:myUid(), updatedAt:Date.now()};
@@ -2085,35 +2084,8 @@ function panelKey(){
           ui.restoring ? 'res' : '', ui.showBackup ? 'bk' : '', ui.openDebt || '', ui.assignId || '',
           ui.cpFor || '', ui.cpProduct || ''].join('|');
 }
-/* أي مجموعة ناقصة على جهاز قديم بتتعمل مصفوفة فاضية قبل أي كتابة،
-   عشان ما يحصلش TypeError صامت زي db.allocs.push على جهاز مفيهوش المجموعة. */
-function ensureCols(){
-  ['products','customers','sales','payments','moves','allocs','expenses','costs','suppliers','supplies'].forEach(function(k){
-    if(!Array.isArray(db[k])) db[k] = [];
-  });
-}
-/* أي خطأ غير متوقع يظهر في بانر أحمر بدل ما الزرار يبان مش شغال */
-function showFatal(msg){
-  try{
-    var box = document.createElement('div');
-    box.className = 'panel';
-    box.style.cssText = 'border:1px solid var(--red);background:#fdecec';
-    box.innerHTML = '<p style="margin:0;font-weight:700">حصل خطأ غير متوقع</p><p style="margin:6px 0 0;font-size:12px">' +
-      esc(String(msg || '')) + '</p><p style="margin:6px 0 0;font-size:12px">جرّب تاني، ولو اتكرر ابعت الصورة دي لصاحب المحل.</p>' +
-      '<div class="actions"><button class="secondary" data-act="close-alert">تمام</button></div>';
-    var host = document.getElementById('app') || document.body;
-    host.insertBefore(box, host.firstChild);
-    box.scrollIntoView({block:'nearest'});
-    box.addEventListener('click', function(e){ if(e.target.getAttribute('data-act') === 'close-alert') box.remove(); });
-  }catch(e){}
-}
-window.addEventListener('error', function(ev){
-  try{ showFatal((ev && ev.message) ? ev.message : ''); }catch(e){}
-});
-
 function render(){
   closeSearchMenu();
-  try{ ensureCols(); }catch(e){}
   try{ repairHalfSales(); }catch(e){}
   if(document.body && document.body.classList) document.body.classList.remove('ipop-open');
   if(window.SYNC && window.SYNC.gate){
@@ -2900,7 +2872,6 @@ function repSupplyRequest(){
     ui.rsBad = true; render(); return;
   }
   var day = todayKey(), now = new Date().toISOString();
-  ensureCols();
   var cur = repDayAlloc(me, day);
   var fresh = !cur;
   if(!cur){
@@ -9002,7 +8973,6 @@ document.addEventListener('focusout', function(){
   if(f && ui.screen !== 'home') f.hidden = false;
 });
 document.addEventListener('click', function(ev){
-  try{ ensureCols(); }catch(e){}
   var el = ev.target.closest('[data-act],[data-screen]');
   if(!el) return;
   var act = el.getAttribute('data-act');
