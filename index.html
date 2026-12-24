@@ -1349,7 +1349,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v133-supply';
+var APP_BUILD = 'v134-supplyfix';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -2899,7 +2899,8 @@ function repSupplyRequest(){
 }
 /* سحب من توريد مندوب (للمالك): بيرجع الكمية للمخزن، ومينفعش ينزل تحت الصفر */
 function allocWithdraw(){
-  if(!amOwner() || !ui.allocUid) return;
+  if(!amOwner()){ alertBox('الشاشة دي لصاحب المحل بس. سجّل دخول بحساب صاحب المحل وجرّب تاني.'); return; }
+  if(!ui.allocUid){ alertBox('اختار مندوب الأول.'); return; }
   var rid = ui.allocUid, day = todayKey();
   var cur = repDayAlloc(rid, day);
   if(!cur || cur.status !== 'handed'){ alertBox('مفيش توريد متسلّم النهاردة للمندوب ده.'); return; }
@@ -2958,6 +2959,9 @@ function allocPanel(uid){
   var draft = ui.allocDraft || {};
   var out = '<div class="panel"><div class="head"><b>' + esc(repNameByUid(uid)) + '</b>' +
     '<button class="close" data-act="alloc-back" aria-label="رجوع">×</button></div>';
+  /* رسائل الشاشة دي كانت بتتكتب في ui.allocMsg وما كانتش بتتعرض هنا خالص،
+     فأي رفض (كمية أكبر من المتاح) كان بيبان كأن الزرار مش شغال. */
+  if(ui.allocMsg) out += '<p class="banner ' + (ui.allocBad ? 'bad' : 'ok') + '">' + esc(ui.allocMsg) + '</p>';
   var prevRef = cur ? null : lastHandedAlloc(uid);
   out += '<p class="note" style="margin:0 0 10px">' + (cur
       ? (cur.status === 'handed' ? 'اتسلّم ' + shortDate(cur.at) + ' · ' + timeLabel(cur.at) + '. لو صنف خلص عنده، اكتب اللي عايز تزوّده واضغط «زوّد توريد النهاردة» — ده زيادة على اللي معاه، مش توريد جديد.' : 'متجهز ولسه ما اتسلّمش — تقدر تعدّل الكميات قبل التسليم.')
@@ -2969,7 +2973,8 @@ function allocPanel(uid){
   db.products.filter(function(p){ return p.price > 0; }).forEach(function(p){
     var per = cartonOf(p);
     var hint = per > 1 ? ('الكرتونة ' + qty(per) + ' خرطوشة · ') : '';
-    out += '<div class="arow"><span class="an">' + esc(p.name) + '<span class="ad">' + hint + 'في المخزن ' + qty(stockOf(p)) + '</span></span>';
+    var availRow = Math.max(0, allocAvailable(uid, p.id));
+    out += '<div class="arow"><span class="an">' + esc(p.name) + '<span class="ad">' + hint + 'المتاح ' + qty(availRow) + '</span></span>';
     if(handed){
       var q = allocLineQty(cur, p.id);
       var left = repOnHand(uid, p);
@@ -3026,7 +3031,8 @@ function allocPanel(uid){
 }
 /* زيادة على توريد النهاردة: بتضيف على اللي معاه، مش بتستبدله */
 function allocAdd(){
-  if(!amOwner() || !ui.allocUid) return;
+  if(!amOwner()){ alertBox('الشاشة دي لصاحب المحل بس. سجّل دخول بحساب صاحب المحل وجرّب تاني.'); return; }
+  if(!ui.allocUid){ alertBox('اختار مندوب الأول.'); return; }
   var rid = ui.allocUid, day = todayKey();
   var cur = repDayAlloc(rid, day);
   if(!cur || cur.status !== 'handed'){ alertBox('مفيش توريد متسلّم النهاردة للمندوب ده — سلّمه الأول.'); return; }
@@ -3186,7 +3192,8 @@ function settleBox(uid, day, editable){
   return out + '</div>';
 }
 function allocSave(hand){
-  if(!amOwner() || !ui.allocUid) return;
+  if(!amOwner()){ alertBox('الشاشة دي لصاحب المحل بس. سجّل دخول بحساب صاحب المحل وجرّب تاني.'); return; }
+  if(!ui.allocUid){ alertBox('اختار مندوب الأول.'); return; }
   var rid = ui.allocUid, day = todayKey();
   var lines = [];
   Array.prototype.forEach.call(document.querySelectorAll('[data-act="alloc-qty"]'), function(inp){
@@ -9014,7 +9021,9 @@ document.addEventListener('click', function(ev){
   }
   else if(act === 'alloc-bt'){ btPrintDoc('alloc', ui.allocUid); }
   else if(act === 'alloc-settle'){
-    var stU = ui.allocUid; if(!stU || !amOwner()) return;
+    var stU = ui.allocUid;
+    if(!amOwner()){ alertBox('تسجيل التسليم لصاحب المحل بس. سجّل دخول بحساب صاحب المحل.'); return; }
+    if(!stU){ alertBox('اختار مندوب الأول.'); return; }
     var cashEl = document.getElementById('settle-cash');
     var cashV = cashEl ? parseNum(cashEl.value) : null;
     if(cashV === null || cashV < 0){ alertBox('اكتب المبلغ اللي سلّمه.'); return; }
