@@ -1136,9 +1136,10 @@ function readSeed(){
   try{ var el = document.getElementById('seed'); if(!el) return null; var raw = JSON.parse(el.textContent); return normalize(raw); }catch(e){ return null; }
 }
 /* التخزين على الجهاز */
-var storageOK = (function(){
+function probeStorage(){
   try{ window.localStorage.setItem('__probe','1'); window.localStorage.removeItem('__probe'); return true; }catch(e){ return false; }
-})();
+}
+var storageOK = probeStorage();
 function loadDB(){
   if(storageOK){
     try{ var raw = window.localStorage.getItem(KEY); if(raw){ var parsed = normalize(JSON.parse(raw)); if(parsed) return parsed; } }catch(e){}
@@ -1183,9 +1184,70 @@ function bkIndexLoad(){
     }).catch(function(){ return 0; });
   }catch(e){ return Promise.resolve(0); }
 }
+var BK_KEEP = 7;
 function bkPrune(){
   var keys = Object.keys(bkIdbIndex).sort();
-  while(keys.length > 8){ var k = keys.shift(); delete bkIdbIndex[k]; idbDel(BK_IDB + k); }
+  while(keys.length > BK_KEEP){ var k = keys.shift(); delete bkIdbIndex[k]; idbDel(BK_IDB + k); }
+}
+/* استرجاع مساحة localStorage. القاعدة: مفيش حذف غير بعد التأكد إن نفس البايتات موجودة
+   في IndexedDB. أي يوم مش متأكدين منه بيفضل مكانه، وأي حاجة مش فاهمينها بنسيبها. */
+var _lsBkReclaimed = false;
+function lsReclaimBackups(){
+  if(_lsBkReclaimed) return 0;
+  var freed = 0;
+  try{
+    var raw = window.localStorage.getItem(BK_KEY);
+    if(!raw){ _lsBkReclaimed = true; return 0; }
+    var all = null;
+    try{ all = JSON.parse(raw); }catch(e){ return 0; }
+    if(!all || typeof all !== 'object') return 0;
+    var keep = {}, dropped = 0;
+    Object.keys(all).forEach(function(k){
+      if(bkIdbIndex[k]){ dropped++; }        /* نفس اليوم موجود في IndexedDB */
+      else { keep[k] = all[k]; }             /* مش مؤكد إنه في IndexedDB — بيفضل */
+    });
+    if(!dropped){ _lsBkReclaimed = true; return 0; }
+    var next = JSON.stringify(keep);
+    if(Object.keys(keep).length) window.localStorage.setItem(BK_KEY, next);
+    else window.localStorage.removeItem(BK_KEY);
+    freed = raw.length - next.length;
+    _lsBkReclaimed = true;
+  }catch(e){ return 0; }
+  return freed;
+}
+/* المرآة بتتشال بس لو IndexedDB عندها نسخة مساوية أو أحدث */
+function lsReclaimMirror(){
+  return idbGet('db').then(function(rec){
+    if(!rec || !rec.json) return false;
+    var lsAt = 0;
+    try{ lsAt = num(window.localStorage.getItem(KEY + '-at')) || 0; }catch(e){}
+    if(num(rec.at) < lsAt) return false;
+    try{
+      window.localStorage.removeItem(KEY);
+      window.localStorage.removeItem(KEY + '-at');
+      return true;
+    }catch(e){ return false; }
+  }).catch(function(){ return false; });
+}
+var _lsRun = false;
+function lsReclaimRun(){
+  if(_lsRun) return 0;
+  _lsRun = true;
+  var freed = 0;
+  try{ freed = lsReclaimBackups(); }catch(e){}
+  var wasOK = storageOK;
+  storageOK = probeStorage();
+  if(!storageOK){
+    lsReclaimMirror().then(function(done){
+      if(done){ storageOK = probeStorage(); }
+      _lsRun = false;
+      try{ renderBanner(); }catch(e){}
+    }).catch(function(){ _lsRun = false; });
+  } else {
+    _lsRun = false;
+  }
+  if(wasOK !== storageOK || freed) { try{ renderBanner(); }catch(e){} }
+  return freed;
 }
 function dailyBackup(force, label){
   try{
@@ -1197,17 +1259,8 @@ function dailyBackup(force, label){
     var json = '';
     try{ json = JSON.stringify(db); }catch(e){ return false; }
     var ok = false;
-    /* ١) localStorage للبيانات الصغيرة (متزامن، بيظهر على طول) */
-    if(storageOK && json.length < 1500000){
-      try{
-        var all = bkLoad();
-        all[key] = json;
-        var keys = Object.keys(all).sort();
-        while(keys.length > 8){ delete all[keys.shift()]; }
-        window.localStorage.setItem(BK_KEY, JSON.stringify(all));
-        ok = true;
-      }catch(e){ /* المساحة اتملت — بنكمل على IndexedDB */ }
-    }
+    /* النسخ اليومية في IndexedDB بس. كانت بتتحفظ كمان في localStorage (٨ نسخ × ١.٥ ميجا)
+       على سقف ~٥.٢ ميجا مشترك مع المرآة وفهرس المزامنة، وده اللي ملّى المساحة ووقف المزامنة. */
     /* ٢) IndexedDB: بيشتغل مع أي حجم */
     try{
       idbPut(BK_IDB + key, json).then(function(){
@@ -1234,7 +1287,9 @@ function bkGetAsync(id){
 /* ===== تخزين: IndexedDB هو الحفظ الأساسي، وlocalStorage مرآة للأحجام الصغيرة =====
    ليه؟ لأن localStorage سقفه ~٥ ميجا وكتابته متزامنة (بتوقف الشاشة عند ~٥ آلاف فاتورة).
    IndexedDB مساحته أكبر وكتابته غير متزامنة، فمش بيوقف الرسم ولا بيفشل عند ٥ ميجا. */
-var IDB_NAME = 'shop-db-v2', IDB_STORE = 'kv', LS_LIMIT = 3.5 * 1024 * 1024;
+/* مرآة localStorage: ٣.٥ ميجا كانت بتاكل معظم السقف (~٥.٢ ميجا) وتخنق أي كتابة تانية.
+   دلوقتي المرآة صغيرة ومحسوبة مع إجمالي الاستخدام. */
+var IDB_NAME = 'shop-db-v2', IDB_STORE = 'kv', LS_LIMIT = 800000, LS_BUDGET = 2600000;
 var idbReady = null, idbLoading = true, pendingSave = false, dbSavedAt = 0;
 function idbOpen(){
   if(idbReady) return idbReady;
@@ -1295,14 +1350,15 @@ function saveDB(){
   var payload = '';
   try{ payload = JSON.stringify(dbSaveShape()); }catch(e){ return; }
   dbSavedAt = Date.now();
-  /* مرآة localStorage: بس للأحجام الصغيرة (توافق + رجوع سريع) */
-  if(storageOK && payload.length < LS_LIMIT){
+  /* مرآة localStorage: بس للأحجام الصغيرة، وبس لو إجمالي الاستخدام لسه في النص الآمن */
+  if(storageOK && payload.length < LS_LIMIT && (storageChars() + payload.length) < LS_BUDGET){
     try{
       window.localStorage.setItem(KEY, payload);
       window.localStorage.setItem(KEY + '-at', String(dbSavedAt));
-    }catch(e){ storageOK = false; renderBanner(); }
+    }catch(e){ storageOK = false; try{ lsReclaimRun(); }catch(_){} renderBanner(); }
   }
   /* الحفظ الأساسي: غير متزامن، مش بيوقف الشاشة */
+  idbDbBytes = payload.length;
   idbPut('db', {json: payload, at: dbSavedAt}).catch(function(){ renderBanner(); });
   dailyBackup(false);
 }
@@ -1311,7 +1367,7 @@ window.addEventListener('pagehide', function(){
   try{
     if(idbLoading) return;
     var p = JSON.stringify(dbSaveShape());
-    try{ if(p.length < LS_LIMIT){ window.localStorage.setItem(KEY, p); window.localStorage.setItem(KEY + '-at', String(Date.now())); } }catch(e){}
+    try{ if(p.length < LS_LIMIT && (storageChars() + p.length) < LS_BUDGET){ window.localStorage.setItem(KEY, p); window.localStorage.setItem(KEY + '-at', String(Date.now())); } }catch(e){}
     idbPut('db', {json: p, at: Date.now()});
   }catch(e){}
 });
@@ -1338,7 +1394,12 @@ function idbBootCheck(){
     }).catch(function(){ idbLoading = false; if(pendingSave){ pendingSave = false; saveDB(); } });
   }catch(e){ idbLoading = false; }
 }
-bkIndexLoad().then(function(){ try{ render(); }catch(e){} });
+bkIndexLoad().then(function(){
+  try{ bkPrune(); }catch(e){}          /* نسخ آخر ٧ أيام بس، من أول فتح */
+  try{ render(); }catch(e){}
+  /* بعد ما نعرف أي نسخ موجودة في IndexedDB: نرجّع المساحة ونصلّح البانر */
+  try{ lsReclaimRun(); }catch(e){}
+});
 dailyBackup(false);
 function nextInvoiceNo(){
   var m = num(db.noSeq);
@@ -1349,7 +1410,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v141-members';
+var APP_BUILD = 'v143-counter';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -2027,6 +2088,22 @@ function storageChars(){
   return t;
 }
 function storagePct(){ return Math.min(100, Math.round(storageChars() / STORAGE_CAP * 100)); }
+var idbDbBytes = 0;
+function bytesLabel(n){
+  n = num(n) || 0;
+  if(n >= 1048576) return qty(Math.round(n / 1048576 * 10) / 10) + ' ميجا';
+  if(n >= 1024) return qty(Math.round(n / 1024)) + ' كيلو';
+  return qty(n) + ' بايت';
+}
+function storageStats(){
+  var ls = 0, idb = 0, queue = 0, lsPct = 0;
+  try{ ls = storageChars(); }catch(e){}
+  try{ Object.keys(bkIdbIndex).forEach(function(k){ idb += num(bkIdbIndex[k]) || 0; }); }catch(e){}
+  idb += num(idbDbBytes) || 0;
+  try{ queue = num(window.SYNC && window.SYNC.pending) || 0; }catch(e){}
+  lsPct = Math.min(100, Math.round(ls / STORAGE_CAP * 100));
+  return {ls: ls, idb: idb, queue: queue, lsPct: lsPct};
+}
 function storageWarnHTML(){
   var pct = storagePct();
   if(!storageOK || pct < 70) return '';
@@ -2043,6 +2120,11 @@ function renderBanner(){
   else if(storageOK){
     /* في المخزون والملخص بنعرض حالة التزامن كمان، مش تنبيه النسخة الاحتياطية بس */
     base = extra + '<div class="banner ok">البيانات بتتحفظ على الملف ده لوحده. محدش بيشوفها غيرك. خد نسخة احتياطية من الملخص كل فترة.</div>';
+  } else if(window.indexedDB){
+    /* الحفظ الأساسي في IndexedDB شغال؛ اللي وقع هو التخزين الصغير.
+       الرسالة القديمة كانت بتقول «مش بيتحفظ» وده مش صح وبيخوّف من غير سبب. */
+    base = '<div class="banner wait"><b>مساحة التخزين الصغيرة اتملت</b> — شغلك <b>بيتحفظ على الجهاز</b> في المساحة الكبيرة، بس التزامن مع المحل ممكن يكون واقف. ' +
+      '<div style="margin-top:8px"><button class="primary" data-act="ls-fix">صلّح المساحة</button></div></div>' + extra;
   } else {
     base = '<div class="banner bad"><b>البرنامج مش قادر يحفظ على الجهاز</b> — يا إما المساحة اتملت، يا إما المتصفح رافض الحفظ. اللي بتعمله دلوقتي شغال قدامك بس <b>مش بيتحفظ</b>، ولو قفلت الصفحة هيتشال. اضغط «حفظ نسخة فيها البرنامج والبيانات» من الملخص حالًا، وافتح الملف الجديد وكمّل منه.</div>' + extra;
   }
@@ -2410,6 +2492,15 @@ function viewSettings(){
     ? 'الطابعة المحفوظة: <b>' + esc(bt.name) + '</b>' + (btConnected() ? ' · متوصلة دلوقتي' : ' · مش متوصلة دلوقتي')
     : 'مفيش طابعة بلوتوث متوصلة.') + '</p>';
   out += '<div class="actions"><button class="secondary" data-screen="printer">توصيل الطابعة واختبارها</button></div></div>';
+
+  /* ٢.٥) المساحة — باينة دايماً، ومش مخبية ورا رقم واحد */
+  var _ss = storageStats();
+  out += '<div class="panel"><div class="head"><b>مساحة التخزين</b></div>';
+  out += '<div class="line"><span class="m"><span class="t">البيانات والنسخ (المساحة الكبيرة)</span></span><span class="n">' + bytesLabel(_ss.idb) + '</span></div>';
+  out += '<div class="line"><span class="m"><span class="t">التخزين الصغير</span></span><span class="n">' + bytesLabel(_ss.ls) + ' · ' + qty(_ss.lsPct) + '٪</span></div>';
+  out += '<div class="line"><span class="m"><span class="t">تغييرات لسه ما وصلتش للسحابة</span></span><span class="n">' + qty(_ss.queue) + '</span></div>';
+  out += '<p class="note" style="margin:8px 0 10px">نسخ آخر ' + qty(BK_KEEP) + ' يوم بتتحفظ في المساحة الكبيرة بس، والقديم بيتشال لوحده.</p>';
+  out += '<div class="actions"><button class="secondary" data-act="st-clean">تنظيف المساحة</button></div></div>';
 
   if(ui.stMsg) out += '<p class="banner ok">' + esc(ui.stMsg) + '</p>';
 
@@ -9418,6 +9509,19 @@ document.addEventListener('click', function(ev){
   else if(act === 'print-hint-close'){ printHintOn = false; renderBanner(); }
   else if(act === 'print-hint-bt'){ printHintOn = false; bt.panel = true; render(); }
   else if(act === 'chrome-hint-close'){ chromeHintOff = true; try{ window.localStorage.setItem('shop-chromehint-v1','off'); }catch(e){} renderBanner(); }
+  else if(act === 'st-clean'){
+    var _b4 = storageChars();
+    _lsBkReclaimed = false; _lsRun = false;
+    try{ lsReclaimRun(); }catch(e){}
+    var _af = storageChars();
+    var _freed = Math.max(0, _b4 - _af);
+    ui.stMsg = _freed > 0
+      ? ('اتنضف ' + bytesLabel(_freed) + ' من التخزين الصغير. المساحة الكبيرة فيها البيانات والنسخ.')
+      : 'مفيش حاجة تتشال بأمان دلوقتي. المساحة الصغيرة مستخدم فيها ' + bytesLabel(_af) + '.';
+    render();
+  }
+  else if(act === 'sync-retry'){ if(window.SYNC && SYNC.resync) try{ SYNC.resync(); }catch(e){} renderBanner(); }
+  else if(act === 'ls-fix'){ _lsBkReclaimed = false; _lsRun = false; lsReclaimRun(); if(window.SYNC && SYNC.resync) try{ SYNC.resync(); }catch(e){} renderBanner(); }
   else if(act === 'open-in-chrome'){
     var cu = chromeIntent();
     try{
