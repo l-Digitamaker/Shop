@@ -19,28 +19,40 @@
      قبل كده كان بيتحسب من metadata بتاعة فايربيز (hasPendingWrites) وده كان بيفضل
      عالق بعد أي جلسة أوفلاين — العداد وقف على 766 والتزامن كان خلص فعلًا.
      المقارنة بالنسخة اللي وصلت من السيرفر بتصلّح نفسها لوحدها. */
+  /* «فاضل كام تغيير» = اللي لسه ما وصلش للسيرفر من الجهاز ده:
+     السجلات اللي لسه متعلّمة «مش مرفوعة» (dirty) أو بترفع دلوقتي (localPending).
+     الرقم بيزيد لحظة ما الكتابة تتحط، وبيقل لحظة ما الـcommit يتأكد من السيرفر — من غير
+     ما يستنى لقطة، لأن اللقطات بتوصل متأخرة وبتخلي الرقم عالق (وقفة 766 و22 قبل كده).
+     قبل كده كان بيتقارن بـ remote، وremote بيتعبّى من اللقطات بس — فلو آخر لقطة جت في
+     وقت غلط الرقم بيفضل عالق على قيمة قديمة (وقفة 766 و22 اللي حصلت قبل كده). */
+  var repRO = {products:1, suppliers:1, supplies:1, costs:1};
   S.pendingCount = function(){
-    var n = 0;
-    /* المندوب مالوش كتابة في الأصناف ولا الموردين ولا فواتير التوريد،
-       فأي سجل محلي منها مش «مستني يترفع» — كان بيخلي العدّاد عالق للأبد. */
-    /* costs كمان: المندوب بيقدر يكتب مستند تكلفة مع كل فاتورة لكن القواعد بتمنعه يقرا
-       مجموعة costs، فـ remote.costs بيفضل فاضي عنده وكل مستند تكلفة كان بيتحسب «لسه ما اترفعش»
-       للأبد — ده كان سبب وقوف العدّاد على 22 عند مندوب عمل 22 فاتورة. */
-    var repRO = {products:1, suppliers:1, supplies:1, costs:1};
-    ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies','costs'].forEach(function(col){
-      if(S.blocked[col]) return;
-      if(iAmRep() && repRO[col]) return;
-      var arr = collArr(col);
-      for(var i = 0; i < arr.length; i++){
-        var rec = arr[i];
-        if(!rec || !rec.id) continue;
-        var rem = remote[col] ? remote[col][String(rec.id)] : undefined;
-        if(rem === undefined || num(rec.updatedAt) > num(rem)) n++;
-      }
-    });
+    var seen = {}, n = 0;
+    function add(k){
+      if(!k || seen[k]) return;
+      var c = String(k).split(':')[0];
+      if(S.blocked && S.blocked[c]) return;
+      if(iAmRep() && repRO[c]) return;
+      seen[k] = 1; n++;
+    }
+    Object.keys(localPending || {}).forEach(add);
+    Object.keys(dirty || {}).forEach(add);
     return n;
   };
   window.SYNC = S;
+  /* «فاضل كام تغيير» بيتحسب من remote، وremote بيتحدّث في اللقطات. لو آخر لقطة جت قبل
+     ما الدفعة تتأكد، الرقم بيفضل قديم على الشاشة. التكّة دي بتعيد حسابه كل ثانيتين
+     طول ما في حاجة معلّقة، فالرقم بيتطابق مع الحقيقة مهما كان ترتيب اللقطات. */
+  try{
+    setInterval(function(){
+      try{
+        if(!S.on || !S.shopId) return;
+        if(!S.pending && !S.draining) return;
+        var n = S.pendingCount();
+        if(n !== S.pending){ S.pending = n; rBulk(); }
+      }catch(e){}
+    }, 2000);
+  }catch(e){}
   if(!CFG || !CFG.apiKey || !fb) return;
 
   S.on = true; S.ready = false;
@@ -56,7 +68,15 @@
     try{ auth.useEmulator('http://' + CFG.emulator.host + ':' + (CFG.emulator.authPort || 9099)); }catch(e){}
     try{ store.useEmulator(CFG.emulator.host, CFG.emulator.firestorePort || 8080); }catch(e){}
   }
-  try{ store.enablePersistence({synchronizeTabs:true}).catch(function(){}); }catch(e){}
+  /* التزامن بيفضل على IndexedDB، بس من غير مدير التابات المتعددة.
+     المدير ده (synchronizeTabs) بيحفظ فهرس الطابور في localStorage، ولما localStorage يمتلي
+     كل كتابة بترمي QuotaExceededError جوه addPendingMutation والطابور كله بيقف
+     (INTERNAL ASSERTION FAILED b815). من غير synchronizeTabs مفيش أي اعتماد على
+     localStorage في مسار المزامنة خالص. الطابور نفسه في نفس قاعدة IndexedDB، فمفيش حاجة بتضيع. */
+  S.persistMode = 'single';
+  try{
+    store.enablePersistence().catch(function(e){ S.persistErr = (e && e.code) || String(e); });
+  }catch(e){ S.persistErr = String(e); }
 
   var unsubs = [], remote = {}, firsts = 0, pushedAll = false;
 
@@ -244,6 +264,23 @@
     if(n <= 10) return qty(n) + ' تغييرات';
     return qty(n) + ' تغيير';
   }
+  S.QUEUE_WARN = 600;
+  var QSINCE = 'shop-queue-since-v1';
+  function queueWarnHTML(pend){
+    try{
+      if(pend > S.QUEUE_WARN){
+        var since = num(window.localStorage.getItem(QSINCE)) || 0;
+        if(!since){ try{ window.localStorage.setItem(QSINCE, String(nowMs())); }catch(e){} since = nowMs(); }
+        if(nowMs() - since > 24 * 60 * 60 * 1000){
+          return '<div class="banner wait">الرفع للسحابة واقف من أكتر من يوم · ' + pendText(pend) + ' لسه ما اترفعوش' +
+            '<div style="margin-top:8px"><button class="primary" data-act="sync-retry">حاول تاني</button></div></div>';
+        }
+      } else {
+        try{ window.localStorage.removeItem(QSINCE); }catch(e){}
+      }
+    }catch(e){}
+    return '';
+  }
   S.banner = function(){
     if(!S.on || !S.shopId) return '';
     var pend = num(S.pending) || 0;
@@ -254,8 +291,9 @@
     var lf = lastFail();
     var lfTxt = lf ? ('<div style="font-size:11px;opacity:.85;margin-top:3px">آخر كتابة اترفضت: ' +
       esc(lf.path || (lf.col + '/' + lf.id)) + ' · ' + esc(timeLabel(lf.at)) + '</div>') : '';
-    if(S.err) return '<div class="banner bad">مشكلة في التزامن: ' + esc(S.err) + lfTxt + '</div>';
-    if(S.draining || pend) return '<div class="banner wait">بنزامن…' +
+    if(S.err) return '<div class="banner bad">مشكلة في التزامن: ' + esc(S.err) + lfTxt +
+      (S.persistErr ? '<div style="font-size:11px;opacity:.85;margin-top:3px">التخزين المحلي للمزامنة: ' + esc(S.persistErr) + '</div>' : '') + '</div>';
+    if(S.draining || pend) return queueWarnHTML(pend) + '<div class="banner wait">بنزامن…' +
       (pend ? ' فاضل ' + pendText(pend) : '') + (last ? ' · آخر مزامنة ' + last : '') + '</div>';
     return '<div class="banner ok">متزامن مع المحل' + (last ? ' · آخر مزامنة ' + last : '') + lfTxt + '</div>';
   };
@@ -407,11 +445,30 @@
     try{ startSync(); }catch(e){}
     return true;
   };
-  S.push = function(col, rec){
-    if(!S.on || !S.shopId || !rec || !rec.id) return;
-    if(S.blocked[col]) return;
-    /* المندوب مش بيكتب أصناف خالص — عشان ما يمسحش سعر الشراء من السيرفر */
-    if(iAmRep() && (col === 'products' || col === 'suppliers' || col === 'supplies')) return;
+  /* كتابة آمنة: أي رمي متزامن من SDK (زي INTERNAL ASSERTION وقت امتلاء المساحة)
+     بيتحول لخطأ عادي على الشاشة بدل ما يطلع Uncaught ويقفل الشغل */
+  function safeWrite(fn, label){
+    try{
+      var p = fn();
+      return (p && typeof p.then === 'function') ? p : Promise.resolve();
+    }catch(e){
+      S.err = arErr(e) + (label ? (' — ' + label) : '');
+      S.ok = false;
+      try{ r(); }catch(_){}
+      return Promise.reject(e);
+    }
+  }
+  function safeListen(ref, onNext, onErr){
+    try{ return ref.onSnapshot(onNext, onErr || function(){}); }
+    catch(e){
+      S.err = arErr(e); S.ok = false;
+      try{ r(); }catch(_){}
+      return function(){};
+    }
+  }
+
+  /* تجهيز المستند اللي بيتبعت للسحابة (نسخة من السجل + قواعد الحقول) */
+  function prepDoc(col, rec){
     var copy = JSON.parse(JSON.stringify(rec));
     copy.updatedAt = num(copy.updatedAt) || nowMs();
     /* الحقول اللي بتتسجل على الجهاز بس: قواعد فايربيز بترفض أي حقل جديد على الفواتير،
@@ -428,41 +485,94 @@
       copy.rep = (loc && loc.rep) || (S.member && S.member.name) || '';
     }
     if(loc) loc.updatedAt = copy.updatedAt;
+    return copy;
+  }
+  function docsOk(lkeys){
+    lkeys.forEach(function(lkey){ delete localPending[lkey]; delete dirty[lkey]; });
+    saveDirty();
+    S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
+    S.pending = S.pendingCount();
+    if(S.online === false){ S.online = true; }
+    rBulk();
+  }
+  function docsFail(lkeys, e, col, id){
+    lkeys.forEach(function(lkey){ delete localPending[lkey]; });
+    var c = (e && e.code) || '';
+    /* لو الرفض من الصلاحيات، بنقول أي مجموعة وأي مستند بالظبط عشان المشكلة تتحدد من الشاشة نفسها */
+    var m = arErr(e);
+    if(c.indexOf('permission-denied') >= 0 && id){
+      var fp = 'shops/' + S.shopId + '/' + col + '/' + String(id);
+      m += ' — ' + fp;
+      rememberFail(col, String(id), c, m, fp);
+    }
+    S.err = m;
+    if(c.indexOf('permission-denied') >= 0 && (col === 'suppliers' || col === 'supplies')) markBlocked(col);
+    S.ok = false; S.pending = S.pendingCount(); r();
+  }
+
+  S.push = function(col, rec){
+    if(!S.on || !S.shopId || !rec || !rec.id) return;
+    if(S.blocked[col]) return;
+    /* المندوب مش بيكتب أصناف خالص — عشان ما يمسحش سعر الشراء من السيرفر */
+    if(iAmRep() && (col === 'products' || col === 'suppliers' || col === 'supplies')) return;
+    var copy = prepDoc(col, rec);
     var lkey = col + ':' + String(rec.id);
     localPending[lkey] = nowMs(); S.pending = S.pendingCount(); rBulk();
     dirty[lkey] = nowMs(); saveDirty();
-    store.collection('shops').doc(S.shopId).collection(col).doc(String(rec.id)).set(copy).then(function(){
-      delete localPending[lkey];
-      delete dirty[lkey]; saveDirty();
-      S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
-      S.pending = S.pendingCount();
-      if(S.online === false){ S.online = true; }
-      rBulk();
-    }).catch(function(e){
-      delete localPending[lkey];
-      var c = (e && e.code) || '';
-      /* لو الرفض من الصلاحيات، بنقول أي مجموعة وأي مستند بالظبط عشان المشكلة تتحدد من الشاشة نفسها */
-      var m = arErr(e);
-      if(c.indexOf('permission-denied') >= 0){
-        var fp = 'shops/' + S.shopId + '/' + col + '/' + String(rec.id);
-        m += ' — ' + fp;
-        rememberFail(col, String(rec.id), c, m, fp);
-      }
-      S.err = m;
-      if(c.indexOf('permission-denied') >= 0 && (col === 'suppliers' || col === 'supplies')) markBlocked(col);
-      S.ok = false; S.pending = S.pendingCount(); r();
-    });
+    var p = safeWrite(function(){
+      return store.collection('shops').doc(S.shopId).collection(col).doc(String(rec.id)).set(copy);
+    }, col + '/' + rec.id);
+    p.then(function(){ docsOk([lkey]); })
+     .catch(function(e){ docsFail([lkey], e, col, rec.id); });
   };
 
+  /* رفع دفعة كبيرة: مستند مستند كان بيعمل آلاف الحركات في الطابور دفعة واحدة.
+     بنجمعهم في دفعات (٤٠٠ مستند لكل commit، وسقف فايربيز ٥٠٠). */
+  function pushBulk(col, recs){
+    var CHUNK = 400;
+    for(var i = 0; i < recs.length; i += CHUNK){
+      (function(chunk){
+        var lkeys = [], copies = [];
+        chunk.forEach(function(rec){
+          copies.push({id: String(rec.id), data: prepDoc(col, rec)});
+          lkeys.push(col + ':' + String(rec.id));
+        });
+        lkeys.forEach(function(lkey){ localPending[lkey] = nowMs(); dirty[lkey] = nowMs(); });
+        saveDirty(); S.pending = S.pendingCount(); rBulk();
+        var p = safeWrite(function(){
+          var b = store.batch();
+          copies.forEach(function(c){
+            b.set(store.collection('shops').doc(S.shopId).collection(col).doc(c.id), c.data);
+          });
+          return b.commit();
+        }, col + ' (' + copies.length + ')');
+        p.then(function(){ docsOk(lkeys); })
+         .catch(function(e){
+           var c = (e && e.code) || '';
+           docsFail(lkeys, e, col, '');
+           /* دفعة atomic: مستند واحد مرفوض بيسقط الـ٤٠٠ معاه. بنعيدهم مستند مستند
+              عشان المرفوض يتحدد لوحده والباقي يعدي. */
+           if(c.indexOf('permission-denied') >= 0 && chunk.length > 1){
+             chunk.forEach(function(rec){ S.push(col, rec); });
+           }
+         });
+      })(recs.slice(i, i + CHUNK));
+    }
+  }
   function pushAll(){
     if(pushedAll) return;
     pushedAll = true;
     ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies','costs'].forEach(function(col){
       if(S.blocked[col]) return;
+      if(iAmRep() && (col === 'products' || col === 'suppliers' || col === 'supplies')) return;
+      var todo = [];
       collArr(col).forEach(function(rec){
+        if(!rec || !rec.id) return;
         var rem = remote[col] ? remote[col][String(rec.id)] : undefined;
-        if(rem === undefined || num(rec.updatedAt) > num(rem) || dirty[col + ':' + String(rec.id)]) S.push(col, rec);
+        if(rem === undefined || num(rec.updatedAt) > num(rem) || dirty[col + ':' + String(rec.id)]) todo.push(rec);
       });
+      if(todo.length > 40) pushBulk(col, todo);
+      else todo.forEach(function(rec){ S.push(col, rec); });
     });
   }
 
@@ -470,7 +580,7 @@
     attempt = attempt || 0;
     if(S.blocked[col]) return;
     var ref = store.collection('shops').doc(S.shopId).collection(col);
-    var un = ref.onSnapshot(function(snap){
+    var un = safeListen(ref, function(snap){
       var changed = false;
       /* Firestore بيقول لنا أي مستند لسه بيتبعت للسيرفر — منه بنحسب «فاضل كام تغيير» */
       try{
@@ -483,7 +593,6 @@
           if(d.metadata && d.metadata.hasPendingWrites){ pendingDocs[k] = 1; }
           else { delete pendingDocs[k]; delete localPending[k]; }
         });
-        S.pending = S.pendingCount();
       }catch(e){}
       snap.docChanges().forEach(function(ch){
         remote[col] = remote[col] || {};
@@ -497,6 +606,9 @@
         remote[col][ch.doc.id] = num(data.updatedAt);
         if(mergeDoc(col, ch.doc.id, data)) changed = true;
       });
+      /* العدّاد بيتحسب بعد الدمج: قبل كده كان بيتحسب قبل ما remote يتحدّث،
+         فكان بيفضل عالق على رقم قديم بعد ما كل حاجة تكون اتزامنت فعلًا. */
+      S.pending = S.pendingCount();
       S.lastSync = nowMs(); S.ok = true; S.err = ''; saveLastSync();
       if(changed || stripProductCosts()){ saveDB(); r(); }
       firsts++;
@@ -520,7 +632,7 @@
   }
 
   function watchMembers(){
-    var un = store.collection('shops').doc(S.shopId).collection('members').onSnapshot(function(snap){
+    var un = safeListen(store.collection('shops').doc(S.shopId).collection('members'), function(snap){
       S.members = snap.docs.map(function(d){
         var x = d.data() || {};
         return {uid:d.id, name:x.name || '', email:x.email || '', role:x.role || 'rep'};
@@ -553,7 +665,7 @@
       watchMembers();
     }, 400);
     if(S.member && S.member.role === 'owner' && S.user && S.user.uid && db.shop && db.shop.name){
-      shopRef.set({name:db.shop.name, phone:db.shop.phone || '', ownerUid:S.user.uid, code:S.code, updatedAt:nowMs()}, {merge:true}).catch(function(){});
+      safeWrite(function(){ return shopRef.set({name:db.shop.name, phone:db.shop.phone || '', ownerUid:S.user.uid, code:S.code, updatedAt:nowMs()}, {merge:true}); }, 'shop').catch(function(){});
     }
   }
 
@@ -561,7 +673,7 @@
   S.del = function(col, id){
     if(!S.on || !S.shopId || !id) return;
     if(remote[col]) delete remote[col][String(id)];
-    store.collection('shops').doc(S.shopId).collection(col).doc(String(id)).delete()
+    safeWrite(function(){ return store.collection('shops').doc(S.shopId).collection(col).doc(String(id)).delete(); }, col + '/' + id)
       .then(function(){ S.lastSync = nowMs(); S.ok = true; S.err = ''; })
       .catch(function(e){ S.err = arErr(e); S.ok = false; r(); });
   };
@@ -577,8 +689,8 @@
     var shopRef = store.collection('shops').doc(S.shopId);
     /* الإزالة مش حظر: بنمسح العضوية بس. لو صاحب المحل رجّعله الكود تاني، بيدخل عادي.
        بنمسح كمان أي قائمة حظر قديمة عشان الحسابات اللي اتشالت قبل كده تقدر ترجع. */
-    shopRef.collection('members').doc(uid).delete()
-      .then(function(){ return shopRef.set({blocked:[]}, {merge:true}).catch(function(){}); })
+    safeWrite(function(){ return shopRef.collection('members').doc(uid).delete(); }, 'members/' + uid)
+      .then(function(){ return safeWrite(function(){ return shopRef.set({blocked:[]}, {merge:true}); }, 'members').catch(function(){}); })
       .then(function(){ S.err = ''; r(); })
       .catch(function(e){ S.err = arErr(e); r(); });
   };
@@ -601,7 +713,7 @@
 
   S.saveShop = function(shop){
     if(!S.on || !S.shopId || !shop) return;
-    store.collection('shops').doc(S.shopId).set({name:shop.name || '', phone:shop.phone || '', updatedAt:nowMs()}, {merge:true}).catch(function(){});
+    safeWrite(function(){ return store.collection('shops').doc(S.shopId).set({name:shop.name || '', phone:shop.phone || '', updatedAt:nowMs()}, {merge:true}); }, 'shop').catch(function(){});
   };
 
   /* ---------------- الدخول والانضمام ---------------- */
