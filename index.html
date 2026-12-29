@@ -1349,7 +1349,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v140-discfix';
+var APP_BUILD = 'v141-members';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -2220,6 +2220,7 @@ function render(){
   else if(ui.screen === 'aging') app.innerHTML = viewAging();
   else if(ui.screen === 'custreport') app.innerHTML = viewCustReport();
   else if(ui.screen === 'custrep') app.innerHTML = viewCustRep();
+  else if(ui.screen === 'members') app.innerHTML = viewMembers();
   else if(ui.screen === 'monthend') app.innerHTML = viewMonthEnd();
   else if(ui.screen === 'dayrep') app.innerHTML = viewDaySummary();
   else if(ui.screen === 'dayact') app.innerHTML = viewDayActivity();
@@ -2462,6 +2463,20 @@ function viewSettings(){
   out += '<p class="note" style="margin:14px 2px 0">نسخة البرنامج: ' + APP_BUILD + (window.__apkVer ? ' · تطبيق ' + window.__apkVer : '') + '</p>';
   return out;
 }
+/* ===== التزامن والمناديب (صاحب المحل) =====
+   شاشة مستقلة: مش مربوطة بيوم فيه حركة ولا بساعة معيّنة ولا بمكان تاني في البرنامج.
+   بتعرض كود المحل، وقايمة الأعضاء، وزرار «إزالة» جنب كل مندوب. */
+function viewMembers(){
+  if(!amOwner()){ ui.screen = 'sale'; return viewSale(); }
+  var out = backBar() + '<h2>التزامن والمناديب</h2>';
+  var panel = '';
+  try{ panel = (window.SYNC && window.SYNC.summaryHTML) ? String(window.SYNC.summaryHTML() || '') : ''; }catch(e){ panel = ''; }
+  panel = panel.replace(/^\s*<h2>[\s\S]*?<\/h2>/, '');
+  if(!panel){
+    return out + '<div class="panel"><p class="note" style="margin:0">التزامن مش متوصل على الجهاز ده، فمفيش كود محل ولا قايمة مندوبين. سجّل دخول بحساب صاحب المحل من «الإعدادات» عشان تشوفهم.</p></div>';
+  }
+  return out + panel;
+}
 function viewManageOwner(){
   var out = '<h2>إدارة</h2>';
   var missReps = repsWithoutSupplyToday();
@@ -2476,6 +2491,7 @@ function viewManageOwner(){
     mRow('reports','reports','التقارير','المبيعات، اليوم، الربح، المصروفات') +
     mRow('paidit','accounts','الفواتير','دوّر على فاتورة واطبعها أو عدّلها أو رجّعها') +
     mRow('settings','settings','الإعدادات','الطابعة، شكل الورق، بياناتي، الأرشيف') +
+    mRow('members','users','التزامن والمناديب','كود المحل، المندوبين، وإزالة مندوب') +
     mRow('changelog','summary','سجل التغييرات','مين غيّر سعر أو شال صنف، وامتى') +
   '</div>';
   out += '<p class="note" style="margin:10px 2px 0">العملاء والفلوس في تاب «العملاء»، والمندوبين في تاب «المندوبين»، والمخزون في تاب «المخزون» تحت.</p>';
