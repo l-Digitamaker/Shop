@@ -23,7 +23,10 @@
     var n = 0;
     /* المندوب مالوش كتابة في الأصناف ولا الموردين ولا فواتير التوريد،
        فأي سجل محلي منها مش «مستني يترفع» — كان بيخلي العدّاد عالق للأبد. */
-    var repRO = {products:1, suppliers:1, supplies:1};
+    /* costs كمان: المندوب بيقدر يكتب مستند تكلفة مع كل فاتورة لكن القواعد بتمنعه يقرا
+       مجموعة costs، فـ remote.costs بيفضل فاضي عنده وكل مستند تكلفة كان بيتحسب «لسه ما اترفعش»
+       للأبد — ده كان سبب وقوف العدّاد على 22 عند مندوب عمل 22 فاتورة. */
+    var repRO = {products:1, suppliers:1, supplies:1, costs:1};
     ['products','customers','sales','payments','moves','allocs','expenses','suppliers','supplies','costs'].forEach(function(col){
       if(S.blocked[col]) return;
       if(iAmRep() && repRO[col]) return;
@@ -344,6 +347,19 @@
       rec.price = num(rec.price);
       rec.updatedAt = num(rec.updatedAt);
     }
+    /* العميل: التسويات وسجل حد الأجل بيتدمجوا بالـid مش بالاستبدال،
+       عشان جهاز بنسخة قديمة ما يمسحش تسوية عملها جهاز تاني. */
+    if(col === 'customers'){
+      var prevC = findRec('customers', id);
+      if(prevC){
+        var uAdj = (typeof unionById === 'function') ? unionById(prevC.adjusts, rec.adjusts, 300) : rec.adjusts;
+        var uLim = (typeof unionById === 'function') ? unionById(prevC.limitLog, rec.limitLog, 30) : rec.limitLog;
+        var grew = (uAdj.length > (Array.isArray(rec.adjusts) ? rec.adjusts.length : 0)) ||
+                   (uLim.length > (Array.isArray(rec.limitLog) ? rec.limitLog.length : 0));
+        rec.adjusts = uAdj; rec.limitLog = uLim;
+        if(grew){ rec.updatedAt = Math.max(num(rec.updatedAt) || 0, num(prevC.updatedAt) || 0) + 1; }
+      }
+    }
     var loc = findRec(col, id);
     /* الفاتورة بترجع من السحابة من غير حقول اللقطة (مش بتتبعت أصلًا)، فبنرجّعها من النسخة
        المحلية عشان إعادة الطباعة تفضل شغالة على الجهاز اللي أصدر الفاتورة. */
@@ -356,6 +372,12 @@
     /* P1-2: عندنا تعديل محلي ما اتأكدش رفعه — بنحافظ عليه بدل ما نسحقه بنسخة السحابة.
        بنرفع updatedAt بتاعه عشان pushAll يرفعه حتى لو ساعة السحابة متقدمة. */
     if(dirty[col + ':' + String(id)]){
+      /* تعديل محلي لسه ما اترفعش: بنحافظ عليه، وبنضم له تسويات السحابة كمان
+         عشان ما يضيعش شغل جهاز تاني لما نرفع نسختنا. */
+      if(col === 'customers' && typeof unionById === 'function'){
+        loc.adjusts = unionById(loc.adjusts, rec.adjusts, 300);
+        loc.limitLog = unionById(loc.limitLog, rec.limitLog, 30);
+      }
       loc.updatedAt = Math.max(num(loc.updatedAt) || 0, num(rec.updatedAt) || 0) + 1;
       return false;
     }
