@@ -1410,7 +1410,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v143-counter';
+var APP_BUILD = 'v144-qty0';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -4087,7 +4087,7 @@ function debtPayPanel(id){
     '<div class="line"><span>المدفوع</span><b id="pay-paid">' + money(0) + '</b></div>' +
     '<div class="line big"><span>الباقي بعد التحصيل</span><b id="pay-after">' + money(Math.max(0, b)) + '</b></div></div>' +
     '<label class="field"><span>المبلغ اللي دفعه (ج.م)</span>' +
-    '<input type="text" class="num" inputmode="decimal" id="pay-amount" data-act="debt-amount" value="' + (b > 0 ? Math.round(b*100)/100 : '') + '"></label>' +
+    '<input type="text" class="num" inputmode="decimal" id="pay-amount" data-act="debt-amount" value="" placeholder="0"></label>' +
     '<div class="field"><span>دفع بإيه؟</span><div class="chips">' +
       PAY_METHODS.map(function(x){ return chip('pay-method', x.id, x.label, (ui.payMethod || 'cash') === x.id); }).join('') +
     '</div></div>' +
@@ -4642,7 +4642,7 @@ function customerPanel(id){
   }
   if(ui.paying === c.id){
     out += '<p class="note">' + (b > 0 ? 'الرصيد الحالي ' + money(b) + '.' : 'الرصيد مسدد بالكامل.') + '</p>' +
-      '<label class="field"><span>المبلغ اللي دفعه (ج.م)</span><input type="text" class="num" inputmode="decimal" id="pay-amount" value="' + (b > 0 ? Math.round(b*100)/100 : '') + '"></label>' +
+      '<label class="field"><span>المبلغ اللي دفعه (ج.م)</span><input type="text" class="num" inputmode="decimal" id="pay-amount" value="" placeholder="0"></label>' +
       '<div class="field"><span>دفع بإيه؟</span><div class="chips">' +
         PAY_METHODS.map(function(x){ return chip('pay-method', x.id, x.label, (ui.payMethod || 'cash') === x.id); }).join('') +
       '</div></div>' +
@@ -6721,7 +6721,7 @@ function viewSale(){
 
   /* الكمية + السعر + اضف */
   out += '<div class="frow3 addrow" style="margin-top:8px">' +
-    '<label class="lf"><span>الكمية</span><input id="add-qty" type="text" inputmode="decimal" value="1" aria-label="الكمية"></label>' +
+    '<label class="lf"><span>الكمية</span><input id="add-qty" type="text" inputmode="decimal" value="" placeholder="0" aria-label="الكمية"></label>' +
     '<label class="lf"><span>السعر</span><input id="add-price" type="text" inputmode="decimal" value="' +
       (function(){ var pp = ui.pickedProduct ? db.products.filter(function(x){ return x.id === ui.pickedProduct; })[0] : null;
         return pp ? fmtQ(linePriceFor(pp, c)) : ''; })() +
