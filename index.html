@@ -1410,7 +1410,7 @@ function saleNo(s){ return num(s.no) || (db.sales.indexOf(s) + 1); }
 function salePaid(s, end, linked){ return s ? payMixOfSale(s.id, end, linked, s).total : 0; }
 function shopName(){ return (db.shop && db.shop.name ? db.shop.name : 'المحل'); }
 /* آخر الكشف: من سطر توقيع المندوب لتحت — بيتعدل من إدارة ← شكل الكشف والفاتورة */
-var APP_BUILD = 'v144-qty0';
+var APP_BUILD = 'v146-qtyempty';
 var SIGN_DEFAULT = 'توقيع المندوب: ..............................\nالكميات دي مسؤولية المندوب لحد ما يرجّع أو يحاسب عليها.';
 function slipSignLines(){
   var t = (db.shop && db.shop.sign) ? String(db.shop.sign) : SIGN_DEFAULT;
@@ -10257,8 +10257,7 @@ document.addEventListener('click', function(ev){
     ui.saleQuery = ip.name;
     if(saleCap(ip) <= 0) alertBox(!amOwner() ? ('«' + ip.name + '» خلص من اللي معاك.') : ('«' + ip.name + '» مخزونه خلص.'));
     render();
-    var qi = document.getElementById('add-qty');
-    if(qi && !qi.value) qi.value = '1';
+    /* الكمية بتفضل فاضية لحد ما هو يكتبها — اختيار الصنف بيملأ الاسم والسعر بس */
   }
   else if(act === 'quick-add'){
     /* الشرائح السريعة: بضغطة واحدة بتضيف خرطوشة */
