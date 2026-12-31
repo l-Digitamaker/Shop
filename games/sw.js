@@ -5,7 +5,7 @@
    visitors an old app.js / games.json after the catalog was updated. A worker with the
    narrower scope takes over this subtree, so those requests never reach the root one. */
 
-const CACHE = 'games-v3';
+const CACHE = 'games-v4';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './games.json',
   './categories.json', './manifest.json', './icon-192.png', './icon-512.png'
@@ -47,7 +47,9 @@ async function networkFirst(req) {
     // gets the file that is live right now.
     const fresh = await fetch(req, { cache: 'no-store' });
     if (fresh && fresh.ok && fresh.type === 'basic') {
-      cache.put(req, fresh.clone()).catch(() => {});
+      // Await the write so the worker is still alive when it lands: a fire-and-forget
+      // put can be dropped when the browser stops the worker right after responding.
+      await cache.put(req, fresh.clone()).catch(() => {});
     }
     return fresh;
   } catch (err) {
