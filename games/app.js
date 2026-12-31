@@ -208,11 +208,11 @@ function openFromHash(){
 setCats(); buildChips(); render(); openFromHash(); updateBar();
 window.addEventListener('hashchange', openFromHash);
 
-fetch('categories.json', {cache:'no-cache'})
+fetch('categories.json?v=3', {cache:'no-cache'})
   .then(r=>r.ok?r.json():Promise.reject())
   .then(data=>{ if(Array.isArray(data)&&data.length){ CATS=data; setCats(); buildChips(); render(); } })
   .catch(()=>{});
-fetch('games.json', {cache:'no-cache'})
+fetch('games.json?v=3', {cache:'no-cache'})
   .then(r=>r.ok?r.json():Promise.reject())
   .then(data=>{ if(Array.isArray(data) && data.length){ GAMES=data; buildChips(); render(); updateBar(); } })
   .catch(()=>{});
