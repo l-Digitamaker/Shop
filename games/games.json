@@ -1,0 +1,331 @@
+[
+ {
+  "id": "a-way-out",
+  "title": "A Way Out",
+  "cat": "party",
+  "desc": "مغامرة هروب لشخصين على شاشة واحدة",
+  "img": "img/games/a-way-out.jpg"
+ },
+ {
+  "id": "gta-v",
+  "title": "Grand Theft Auto V",
+  "cat": "action",
+  "desc": "عالم مفتوح، سرقات ومهام في لوس سانتوس",
+  "img": "img/games/gta-v.jpg"
+ },
+ {
+  "id": "it-takes-two",
+  "title": "It Takes Two",
+  "cat": "party",
+  "desc": "مغامرة تعاونية لشخصين بمراحل متنوعة",
+  "img": "img/games/it-takes-two.jpg"
+ },
+ {
+  "id": "pes-2019",
+  "title": "PES 2019",
+  "cat": "sports",
+  "desc": "كرة قدم بتحكم واقعي وفرق عالمية",
+  "img": "img/games/pes-2019.jpg"
+ },
+ {
+  "id": "sniper-elite-4",
+  "title": "Sniper Elite 4",
+  "cat": "shooter",
+  "desc": "قنص تكتيكي في إيطاليا وقت الحرب",
+  "img": "img/games/sniper-elite-4.jpg"
+ },
+ {
+  "id": "the-playroom",
+  "title": "The Playroom",
+  "cat": "party",
+  "desc": "ألعاب صغيرة مع روبوتات الواقع المعزز",
+  "img": "img/games/the-playroom.jpg"
+ },
+ {
+  "id": "uncharted-lost-legacy",
+  "title": "Uncharted: The Lost Legacy",
+  "cat": "action",
+  "desc": "مغامرة كنوز مع كلوي فرازر",
+  "img": "img/games/uncharted-lost-legacy.jpg"
+ },
+ {
+  "id": "nfs-payback",
+  "title": "Need for Speed Payback",
+  "cat": "racing",
+  "desc": "سباقات سيارات وقصة انتقام",
+  "img": "img/games/nfs-payback.jpg"
+ },
+ {
+  "id": "moto-racer-4",
+  "title": "Moto Racer 4",
+  "cat": "racing",
+  "desc": "سباقات دراجات على الأسفلت والتراب",
+  "img": "img/games/moto-racer-4.jpg"
+ },
+ {
+  "id": "cod-bo3",
+  "title": "Call of Duty: Black Ops III",
+  "cat": "shooter",
+  "desc": "شوتر حربي مع طور الزومبي",
+  "img": "img/games/cod-bo3.jpg"
+ },
+ {
+  "id": "pes-2018",
+  "title": "PES 2018",
+  "cat": "sports",
+  "desc": "كرة قدم بتحكم كلاسيكي",
+  "img": "img/games/pes-2018.jpg"
+ },
+ {
+  "id": "battlefield-v",
+  "title": "Battlefield V",
+  "cat": "shooter",
+  "desc": "الحرب العالمية الثانية ومعارك جماعية كبيرة",
+  "img": "img/games/battlefield-v.jpg"
+ },
+ {
+  "id": "paw-patrol-on-a-roll",
+  "title": "Paw Patrol: On a Roll!",
+  "cat": "party",
+  "desc": "ألعاب أطفال مع فرقة المخالب",
+  "img": "img/games/paw-patrol-on-a-roll.jpg"
+ },
+ {
+  "id": "mk11",
+  "title": "Mortal Kombat 11",
+  "cat": "fighting",
+  "desc": "قتال عنيف مع حركات قاضية",
+  "img": "img/games/mk11.jpg"
+ },
+ {
+  "id": "sekiro",
+  "title": "Sekiro: Shadows Die Twice",
+  "cat": "action",
+  "desc": "أكشن ساموراي صعب يعتمد على الصد بالسيف",
+  "img": "img/games/sekiro.jpg"
+ },
+ {
+  "id": "ctr-nitro-fueled",
+  "title": "Crash Team Racing Nitro-Fueled",
+  "cat": "racing",
+  "desc": "سباقات كارت مع شخصيات كراش",
+  "img": "img/games/ctr-nitro-fueled.jpg"
+ },
+ {
+  "id": "nfs-heat",
+  "title": "Need for Speed Heat",
+  "cat": "racing",
+  "desc": "سباقات ليلية ومطاردات شرطة",
+  "img": "img/games/nfs-heat.jpg"
+ },
+ {
+  "id": "pes-2021",
+  "title": "eFootball PES 2021 Season Update",
+  "cat": "sports",
+  "desc": "تحديث موسم كرة القدم",
+  "img": "img/games/pes-2021.jpg"
+ },
+ {
+  "id": "elden-ring",
+  "title": "Elden Ring",
+  "cat": "action",
+  "desc": "أكشن عالم مفتوح صعب من فروم سوفت",
+  "img": "img/games/elden-ring.jpg"
+ },
+ {
+  "id": "silksong",
+  "title": "Hollow Knight: Silksong",
+  "cat": "indie",
+  "desc": "مغامرات هورنت في عالم الحشرات",
+  "img": "img/games/silksong.jpg"
+ },
+ {
+  "id": "sonic-x-shadow",
+  "title": "Sonic X Shadow Generations",
+  "cat": "indie",
+  "desc": "منصات سريعة مع سونيك وشادو",
+  "img": "img/games/sonic-x-shadow.jpg"
+ },
+ {
+  "id": "fc-27",
+  "title": "EA SPORTS FC 27",
+  "cat": "sports",
+  "desc": "كرة قدم بأندية وفرق عالمية",
+  "img": "img/games/fc-27.jpg"
+ },
+ {
+  "id": "detroit",
+  "title": "Detroit: Become Human",
+  "cat": "action",
+  "desc": "قصة تفاعلية قراراتها تغيّر النهاية",
+  "img": "img/games/detroit.jpg"
+ },
+ {
+  "id": "gang-beasts",
+  "title": "Gang Beasts",
+  "cat": "party",
+  "desc": "عراك جماعي كوميدي بأجسام لينة",
+  "img": "img/games/gang-beasts.jpg"
+ },
+ {
+  "id": "god-of-war-2018",
+  "title": "God of War",
+  "cat": "action",
+  "desc": "كريتوس وأتريوس في أساطير الشمال",
+  "img": "img/games/god-of-war-2018.jpg"
+ },
+ {
+  "id": "horizon-chase-turbo",
+  "title": "Horizon Chase Turbo",
+  "cat": "racing",
+  "desc": "سباقات ريترو سريعة بأسلوب الثمانينات",
+  "img": "img/games/horizon-chase-turbo.jpg"
+ },
+ {
+  "id": "inside",
+  "title": "INSIDE",
+  "cat": "indie",
+  "desc": "ألغاز ومغامرات غامضة بلا كلام",
+  "img": "img/games/inside.jpg"
+ },
+ {
+  "id": "lego-marvel-2",
+  "title": "LEGO Marvel Super Heroes 2",
+  "cat": "party",
+  "desc": "مغامرات ليغو مع أبطال مارفل",
+  "img": "img/games/lego-marvel-2.jpg"
+ },
+ {
+  "id": "minecraft",
+  "title": "Minecraft",
+  "cat": "party",
+  "desc": "بناء واستكشاف عالم مكعبات",
+  "img": "img/games/minecraft.jpg"
+ },
+ {
+  "id": "rayman-legends",
+  "title": "Rayman Legends",
+  "cat": "party",
+  "desc": "منصات جماعية برسوم مرسومة",
+  "img": "img/games/rayman-legends.jpg"
+ },
+ {
+  "id": "pepsiman",
+  "title": "Pepsiman",
+  "cat": "indie",
+  "desc": "لعبة ريترو كلاسيك من زمن البلايستيشن الأول",
+  "img": "img/games/pepsiman.jpg"
+ },
+ {
+  "id": "cod-bo4",
+  "title": "Call of Duty: Black Ops 4",
+  "cat": "shooter",
+  "desc": "شوتر متعدد اللاعبين وأطوار باتل رويال",
+  "img": "img/games/cod-bo4.jpg"
+ },
+ {
+  "id": "injustice-2",
+  "title": "Injustice 2",
+  "cat": "fighting",
+  "desc": "قتال أبطال دي سي",
+  "img": "img/games/injustice-2.jpg"
+ },
+ {
+  "id": "tlou-part-1",
+  "title": "The Last of Us Part I",
+  "cat": "action",
+  "desc": "قصة نجاة مؤثرة في النسخة المعاد بناؤها",
+  "img": "img/games/tlou-part-1.jpg"
+ },
+ {
+  "id": "ac-unity",
+  "title": "Assassin's Creed Unity",
+  "cat": "ac",
+  "desc": "أساسنز كريد في باريس وقت الثورة",
+  "img": "img/games/ac-unity.jpg"
+ },
+ {
+  "id": "sleeping-dogs",
+  "title": "Sleeping Dogs",
+  "cat": "action",
+  "desc": "أكشن هونج كونج وقتال شوارع",
+  "img": "img/games/sleeping-dogs.jpg"
+ },
+ {
+  "id": "rocket-league",
+  "title": "Rocket League",
+  "cat": "racing",
+  "desc": "كرة قدم بالسيارات، أونلاين وجماعية",
+  "img": "img/games/rocket-league.jpg"
+ },
+ {
+  "id": "gt-sport",
+  "title": "Gran Turismo Sport",
+  "cat": "racing",
+  "desc": "محاكاة سباقات واقعية على حلبات عالمية",
+  "img": "img/games/gt-sport.jpg"
+ },
+ {
+  "id": "ac-syndicate",
+  "title": "Assassin's Creed Syndicate",
+  "cat": "ac",
+  "desc": "أساسنز كريد في لندن الفيكتورية",
+  "img": "img/games/ac-syndicate.jpg"
+ },
+ {
+  "id": "rdr2",
+  "title": "Red Dead Redemption 2",
+  "cat": "action",
+  "desc": "الغرب الأمريكي، عالم مفتوح وقصة طويلة",
+  "img": "img/games/rdr2.jpg"
+ },
+ {
+  "id": "tekken-7",
+  "title": "TEKKEN 7",
+  "cat": "fighting",
+  "desc": "قتال شوارع في بطولة ملك القبضة الحديدية",
+  "img": "img/games/tekken-7.jpg"
+ },
+ {
+  "id": "shadow-tomb-raider",
+  "title": "Shadow of the Tomb Raider",
+  "cat": "action",
+  "desc": "لارا كروفت في أدغال المايا",
+  "img": "img/games/shadow-tomb-raider.jpg"
+ },
+ {
+  "id": "ghost-of-tsushima",
+  "title": "Ghost of Tsushima",
+  "cat": "action",
+  "desc": "ساموراي في جزيرة تسوشيما",
+  "img": "img/games/ghost-of-tsushima.jpg"
+ },
+ {
+  "id": "ac-valhalla",
+  "title": "Assassin's Creed Valhalla",
+  "cat": "ac",
+  "desc": "فايكنج في إنجلترا القديمة",
+  "img": "img/games/ac-valhalla.jpg"
+ },
+ {
+  "id": "minecraft-dungeons",
+  "title": "Minecraft Dungeons",
+  "cat": "party",
+  "desc": "دنجن كراولر عائلي بأسلوب ماينكرافت",
+  "img": "img/games/minecraft-dungeons.jpg"
+ },
+ {
+  "id": "gow-ragnarok",
+  "title": "God of War Ragnarök",
+  "cat": "action",
+  "desc": "نهاية أساطير الشمال مع كريتوس وأتريوس",
+  "img": "img/games/gow-ragnarok.jpg"
+ },
+ {
+  "id": "fc-26",
+  "title": "EA SPORTS FC 26",
+  "cat": "sports",
+  "desc": "كرة قدم بأندية وفرق عالمية",
+  "img": "img/games/fc-26.jpg"
+ }
+]

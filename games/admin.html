@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0c10">
+<title>إضافة لعبة — ألعاب البلايستيشن</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .adminwrap{max-width:640px;margin:0 auto;padding:18px 16px 60px}
+  .back{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;font-weight:700;margin-bottom:14px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 18px;line-height:1.6}
+  .field{margin-bottom:14px}
+  label{display:block;font-size:12.5px;font-weight:700;color:#c3cedd;margin-bottom:6px}
+  input[type=text],input[type=password],select,textarea{
+    width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--txt);
+    padding:12px 14px;font-size:14px;font-family:inherit;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:rgba(59,130,246,.6);box-shadow:0 0 0 3px rgba(59,130,246,.14)}
+  textarea{min-height:74px;resize:vertical}
+  .hintline{font-size:11.5px;color:#7c8a9c;margin-top:6px;line-height:1.5}
+  .pick{display:flex;gap:12px;align-items:center}
+  .pick .prev{width:76px;height:101px;border-radius:10px;border:1px dashed var(--line);background:#0d1117;
+    display:grid;place-items:center;color:#5b6878;font-size:11px;overflow:hidden;flex:0 0 auto}
+  .pick .prev img{width:100%;height:100%;object-fit:cover}
+  input[type=file]{font-size:12.5px;color:var(--muted);width:100%}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:16px}
+  summary{cursor:pointer;font-size:13px;font-weight:700;color:#c3cedd}
+  .log{margin-top:16px;font-size:13px;line-height:1.9}
+  .log div{padding:6px 0;border-bottom:1px dashed var(--line)}
+  .ok{color:#4ade80}.err{color:#f87171}
+  .lock{padding:40px 0;text-align:center}
+</style>
+</head>
+<body>
+<div class="adminwrap">
+  <a class="back" href="index.html">→ رجوع للقائمة</a>
+  <h1>إضافة لعبة</h1>
+  <p class="sub">اللعبة بتتحفظ في ملف البيانات على الموقع، وبتظهر لكل الناس بعد دقيقة تقريبًا.</p>
+
+  <details id="settings">
+    <summary>إعدادات الاتصال (مرة واحدة)</summary>
+    <div style="margin-top:12px">
+      <div class="field">
+        <label for="token">توكن جيت هاب (صلاحية Contents: Read and write)</label>
+        <input id="token" type="password" placeholder="github_pat_…" autocomplete="off">
+        <div class="hintline">بيتخزن على الموبايل بس، ومش بيتبعت لأي حد غير جيت هاب.</div>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="repo">المستودع</label><input id="repo" type="text" value="l-Digitamaker/Shop"></div>
+        <div class="field"><label for="branch">الفرع</label><input id="branch" type="text" value="gh-pages"></div>
+      </div>
+      <div class="field"><label for="folder">مجلد الموقع جوه المستودع</label><input id="folder" type="text" value="games">
+        <div class="hintline">لو الموقع في جذر المستودع سيبها فاضية.</div></div>
+    </div>
+  </details>
+
+  <form id="form">
+    <div class="field">
+      <label for="title">اسم اللعبة (بالإنجليزي زي ما هو مكتوب على الغلاف)</label>
+      <input id="title" type="text" placeholder="مثال: God of War Ragnarök" required>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="cat">التصنيف</label>
+        <select id="cat"></select>
+      </div>
+      <div class="field">
+        <label for="newcat">أو تصنيف جديد</label>
+        <input id="newcat" type="text" placeholder="اسم التصنيف الجديد">
+      </div>
+    </div>
+    <div class="field">
+      <label for="desc">وصف قصير (سطر واحد)</label>
+      <input id="desc" type="text" placeholder="مثال: أكشن عالم مفتوح من فروم سوفت">
+    </div>
+    <div class="field">
+      <label for="img">صورة الغلاف</label>
+      <div class="pick">
+        <div class="prev" id="prev">مفيش صورة</div>
+        <input id="img" type="file" accept="image/*" required>
+      </div>
+      <div class="hintline">أي صورة رأسية بتتظبط لوحدها على مقاس الكارت (٣:٤).</div>
+    </div>
+    <button class="btn primary" type="submit" id="submitBtn" style="width:100%;justify-content:center;height:50px">أضف اللعبة</button>
+  </form>
+
+  <div class="log" id="log"></div>
+
+  <details style="margin-top:22px">
+    <summary>لو التوكن مش معاك</summary>
+    <div style="margin-top:10px;font-size:13px;color:#c3cedd;line-height:1.8">
+      اضغط الزرار ده وهينسخ بيانات اللعبة، ابعتها للمساعد وهو يضيفها.
+      <div style="margin-top:10px"><button class="btn" id="copyBtn" type="button">نسخ بيانات اللعبة</button></div>
+    </div>
+  </details>
+</div>
+
+<script src="admin.js"></script>
+</body>
+</html>

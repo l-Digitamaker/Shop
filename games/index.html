@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0c10">
+<meta name="description" content="قائمة ألعاب البلايستيشن المتاحة للتحميل من المحل.">
+<title>ألعاب البلايستيشن — المتاح للتحميل</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M7.5 6h9A4.5 4.5 0 0 1 21 10.5v3A4.5 4.5 0 0 1 16.5 18c-1.3 0-2.4-.6-3.2-1.5h-2.6C9.9 17.4 8.8 18 7.5 18A4.5 4.5 0 0 1 3 13.5v-3A4.5 4.5 0 0 1 7.5 6Zm0 2A2.5 2.5 0 0 0 5 10.5v3A2.5 2.5 0 0 0 7.5 16c.9 0 1.7-.5 2.1-1.3l.4-.7h4l.4.7c.4.8 1.2 1.3 2.1 1.3a2.5 2.5 0 0 0 2.5-2.5v-3A2.5 2.5 0 0 0 16.5 8h-9ZM8 9.7c.5 0 .9.4.9.9v.5h.5a.9.9 0 0 1 0 1.8h-.5v.5a.9.9 0 0 1-1.8 0v-.5H6.6a.9.9 0 0 1 0-1.8h.5v-.5c0-.5.4-.9.9-.9Zm7.3.6a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2Zm-1.9 2.4a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2Z"/></svg>
+    </div>
+    <div class="brand">
+      <h1>ألعاب البلايستيشن</h1>
+      <p>قائمة الألعاب المتاحة للتحميل</p>
+    </div>
+  </header>
+
+  <div class="searchwrap">
+    <svg viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 1-4.2 10.3A6 6 0 0 1 10 4Zm0 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm5.6 9.2 4.1 4.1-1.4 1.4-4.1-4.1 1.4-1.4Z"/></svg>
+    <input id="q" type="search" inputmode="search" placeholder="دوّر على لعبة…" autocomplete="off" aria-label="بحث عن لعبة">
+    <button id="clearq" aria-label="مسح البحث">✕</button>
+  </div>
+
+  <div class="chips" id="chips" role="tablist" aria-label="التصنيفات"></div>
+  <div class="countrow"><span id="count"></span></div>
+
+  <main id="grid" aria-live="polite"></main>
+
+  <footer>
+    <div class="shop">كل الألعاب متاحة للتحميل من المحل</div>
+    <div>لو مش لاقي لعبة، كلّمنا وهنشوفها لك.</div>
+    <div class="row">
+      <a class="btn primary" href="https://wa.me/201080460443" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.5 15.2L2 22l4.9-1.4A10 10 0 1 0 12 2zm0 2a8 8 0 1 1-4.2 14.8l-.3-.2-2.6.7.7-2.5-.2-.3A8 8 0 0 1 12 4z"/></svg>
+        واتساب
+      </a>
+      <a class="btn" href="admin.html">
+        <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3Zm1 2.1A7 7 0 0 1 18.9 11H13V5.1ZM11 13h8.9A9 9 0 0 1 11 21.9V13Z"/></svg>
+        إضافة لعبة
+      </a>
+    </div>
+  </footer>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true">
+  <div class="backdrop"></div>
+  <div class="panel" id="panel"></div>
+</div>
+
+
+
+<script>window.__GAMES__=[{"id":"a-way-out","title":"A Way Out","cat":"party","desc":"مغامرة هروب لشخصين على شاشة واحدة","img":"img/games/a-way-out.jpg"},{"id":"gta-v","title":"Grand Theft Auto V","cat":"action","desc":"عالم مفتوح، سرقات ومهام في لوس سانتوس","img":"img/games/gta-v.jpg"},{"id":"it-takes-two","title":"It Takes Two","cat":"party","desc":"مغامرة تعاونية لشخصين بمراحل متنوعة","img":"img/games/it-takes-two.jpg"},{"id":"pes-2019","title":"PES 2019","cat":"sports","desc":"كرة قدم بتحكم واقعي وفرق عالمية","img":"img/games/pes-2019.jpg"},{"id":"sniper-elite-4","title":"Sniper Elite 4","cat":"shooter","desc":"قنص تكتيكي في إيطاليا وقت الحرب","img":"img/games/sniper-elite-4.jpg"},{"id":"the-playroom","title":"The Playroom","cat":"party","desc":"ألعاب صغيرة مع روبوتات الواقع المعزز","img":"img/games/the-playroom.jpg"},{"id":"uncharted-lost-legacy","title":"Uncharted: The Lost Legacy","cat":"action","desc":"مغامرة كنوز مع كلوي فرازر","img":"img/games/uncharted-lost-legacy.jpg"},{"id":"nfs-payback","title":"Need for Speed Payback","cat":"racing","desc":"سباقات سيارات وقصة انتقام","img":"img/games/nfs-payback.jpg"},{"id":"moto-racer-4","title":"Moto Racer 4","cat":"racing","desc":"سباقات دراجات على الأسفلت والتراب","img":"img/games/moto-racer-4.jpg"},{"id":"cod-bo3","title":"Call of Duty: Black Ops III","cat":"shooter","desc":"شوتر حربي مع طور الزومبي","img":"img/games/cod-bo3.jpg"},{"id":"pes-2018","title":"PES 2018","cat":"sports","desc":"كرة قدم بتحكم كلاسيكي","img":"img/games/pes-2018.jpg"},{"id":"battlefield-v","title":"Battlefield V","cat":"shooter","desc":"الحرب العالمية الثانية ومعارك جماعية كبيرة","img":"img/games/battlefield-v.jpg"},{"id":"paw-patrol-on-a-roll","title":"Paw Patrol: On a Roll!","cat":"party","desc":"ألعاب أطفال مع فرقة المخالب","img":"img/games/paw-patrol-on-a-roll.jpg"},{"id":"mk11","title":"Mortal Kombat 11","cat":"fighting","desc":"قتال عنيف مع حركات قاضية","img":"img/games/mk11.jpg"},{"id":"sekiro","title":"Sekiro: Shadows Die Twice","cat":"action","desc":"أكشن ساموراي صعب يعتمد على الصد بالسيف","img":"img/games/sekiro.jpg"},{"id":"ctr-nitro-fueled","title":"Crash Team Racing Nitro-Fueled","cat":"racing","desc":"سباقات كارت مع شخصيات كراش","img":"img/games/ctr-nitro-fueled.jpg"},{"id":"nfs-heat","title":"Need for Speed Heat","cat":"racing","desc":"سباقات ليلية ومطاردات شرطة","img":"img/games/nfs-heat.jpg"},{"id":"pes-2021","title":"eFootball PES 2021 Season Update","cat":"sports","desc":"تحديث موسم كرة القدم","img":"img/games/pes-2021.jpg"},{"id":"elden-ring","title":"Elden Ring","cat":"action","desc":"أكشن عالم مفتوح صعب من فروم سوفت","img":"img/games/elden-ring.jpg"},{"id":"silksong","title":"Hollow Knight: Silksong","cat":"indie","desc":"مغامرات هورنت في عالم الحشرات","img":"img/games/silksong.jpg"},{"id":"sonic-x-shadow","title":"Sonic X Shadow Generations","cat":"indie","desc":"منصات سريعة مع سونيك وشادو","img":"img/games/sonic-x-shadow.jpg"},{"id":"fc-27","title":"EA SPORTS FC 27","cat":"sports","desc":"كرة قدم بأندية وفرق عالمية","img":"img/games/fc-27.jpg"},{"id":"detroit","title":"Detroit: Become Human","cat":"action","desc":"قصة تفاعلية قراراتها تغيّر النهاية","img":"img/games/detroit.jpg"},{"id":"gang-beasts","title":"Gang Beasts","cat":"party","desc":"عراك جماعي كوميدي بأجسام لينة","img":"img/games/gang-beasts.jpg"},{"id":"god-of-war-2018","title":"God of War","cat":"action","desc":"كريتوس وأتريوس في أساطير الشمال","img":"img/games/god-of-war-2018.jpg"},{"id":"horizon-chase-turbo","title":"Horizon Chase Turbo","cat":"racing","desc":"سباقات ريترو سريعة بأسلوب الثمانينات","img":"img/games/horizon-chase-turbo.jpg"},{"id":"inside","title":"INSIDE","cat":"indie","desc":"ألغاز ومغامرات غامضة بلا كلام","img":"img/games/inside.jpg"},{"id":"lego-marvel-2","title":"LEGO Marvel Super Heroes 2","cat":"party","desc":"مغامرات ليغو مع أبطال مارفل","img":"img/games/lego-marvel-2.jpg"},{"id":"minecraft","title":"Minecraft","cat":"party","desc":"بناء واستكشاف عالم مكعبات","img":"img/games/minecraft.jpg"},{"id":"rayman-legends","title":"Rayman Legends","cat":"party","desc":"منصات جماعية برسوم مرسومة","img":"img/games/rayman-legends.jpg"},{"id":"pepsiman","title":"Pepsiman","cat":"indie","desc":"لعبة ريترو كلاسيك من زمن البلايستيشن الأول","img":"img/games/pepsiman.jpg"},{"id":"cod-bo4","title":"Call of Duty: Black Ops 4","cat":"shooter","desc":"شوتر متعدد اللاعبين وأطوار باتل رويال","img":"img/games/cod-bo4.jpg"},{"id":"injustice-2","title":"Injustice 2","cat":"fighting","desc":"قتال أبطال دي سي","img":"img/games/injustice-2.jpg"},{"id":"tlou-part-1","title":"The Last of Us Part I","cat":"action","desc":"قصة نجاة مؤثرة في النسخة المعاد بناؤها","img":"img/games/tlou-part-1.jpg"},{"id":"ac-unity","title":"Assassin's Creed Unity","cat":"ac","desc":"أساسنز كريد في باريس وقت الثورة","img":"img/games/ac-unity.jpg"},{"id":"sleeping-dogs","title":"Sleeping Dogs","cat":"action","desc":"أكشن هونج كونج وقتال شوارع","img":"img/games/sleeping-dogs.jpg"},{"id":"rocket-league","title":"Rocket League","cat":"racing","desc":"كرة قدم بالسيارات، أونلاين وجماعية","img":"img/games/rocket-league.jpg"},{"id":"gt-sport","title":"Gran Turismo Sport","cat":"racing","desc":"محاكاة سباقات واقعية على حلبات عالمية","img":"img/games/gt-sport.jpg"},{"id":"ac-syndicate","title":"Assassin's Creed Syndicate","cat":"ac","desc":"أساسنز كريد في لندن الفيكتورية","img":"img/games/ac-syndicate.jpg"},{"id":"rdr2","title":"Red Dead Redemption 2","cat":"action","desc":"الغرب الأمريكي، عالم مفتوح وقصة طويلة","img":"img/games/rdr2.jpg"},{"id":"tekken-7","title":"TEKKEN 7","cat":"fighting","desc":"قتال شوارع في بطولة ملك القبضة الحديدية","img":"img/games/tekken-7.jpg"},{"id":"shadow-tomb-raider","title":"Shadow of the Tomb Raider","cat":"action","desc":"لارا كروفت في أدغال المايا","img":"img/games/shadow-tomb-raider.jpg"},{"id":"ghost-of-tsushima","title":"Ghost of Tsushima","cat":"action","desc":"ساموراي في جزيرة تسوشيما","img":"img/games/ghost-of-tsushima.jpg"},{"id":"ac-valhalla","title":"Assassin's Creed Valhalla","cat":"ac","desc":"فايكنج في إنجلترا القديمة","img":"img/games/ac-valhalla.jpg"},{"id":"minecraft-dungeons","title":"Minecraft Dungeons","cat":"party","desc":"دنجن كراولر عائلي بأسلوب ماينكرافت","img":"img/games/minecraft-dungeons.jpg"},{"id":"gow-ragnarok","title":"God of War Ragnarök","cat":"action","desc":"نهاية أساطير الشمال مع كريتوس وأتريوس","img":"img/games/gow-ragnarok.jpg"},{"id":"fc-26","title":"EA SPORTS FC 26","cat":"sports","desc":"كرة قدم بأندية وفرق عالمية","img":"img/games/fc-26.jpg"}];window.__CATS__=[{"id":"action","name":"أكشن ومغامرة"},{"id":"ac","name":"أساسنز كريد"},{"id":"fighting","name":"قتال"},{"id":"racing","name":"سباقات"},{"id":"sports","name":"رياضة"},{"id":"party","name":"جماعية وعائلية"},{"id":"shooter","name":"شوتر وحروب"},{"id":"indie","name":"مغامرات خفيفة"}];</script>
+<script src="app.js"></script>
+</body>
+</html>
