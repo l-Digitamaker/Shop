@@ -4,6 +4,7 @@
   "title": "A Way Out",
   "cat": "party",
   "desc": "مغامرة هروب لشخصين على شاشة واحدة",
+  "size": 16,
   "img": "img/games/a-way-out.jpg"
  },
  {
@@ -11,6 +12,7 @@
   "title": "Grand Theft Auto V",
   "cat": "action",
   "desc": "عالم مفتوح، سرقات ومهام في لوس سانتوس",
+  "size": 90,
   "img": "img/games/gta-v.jpg"
  },
  {
@@ -18,6 +20,7 @@
   "title": "It Takes Two",
   "cat": "party",
   "desc": "مغامرة تعاونية لشخصين بمراحل متنوعة",
+  "size": 35.8,
   "img": "img/games/it-takes-two.jpg"
  },
  {
@@ -25,6 +28,7 @@
   "title": "PES 2019",
   "cat": "sports",
   "desc": "كرة قدم بتحكم واقعي وفرق عالمية",
+  "size": 27.2,
   "img": "img/games/pes-2019.jpg"
  },
  {
@@ -32,6 +36,7 @@
   "title": "Sniper Elite 4",
   "cat": "shooter",
   "desc": "قنص تكتيكي في إيطاليا وقت الحرب",
+  "size": 34.7,
   "img": "img/games/sniper-elite-4.jpg"
  },
  {
@@ -39,6 +44,7 @@
   "title": "The Playroom",
   "cat": "party",
   "desc": "ألعاب صغيرة مع روبوتات الواقع المعزز",
+  "size": 0.034,
   "img": "img/games/the-playroom.jpg"
  },
  {
@@ -46,6 +52,7 @@
   "title": "Uncharted: The Lost Legacy",
   "cat": "action",
   "desc": "مغامرة كنوز مع كلوي فرازر",
+  "size": 44.7,
   "img": "img/games/uncharted-lost-legacy.jpg"
  },
  {
@@ -53,6 +60,7 @@
   "title": "Need for Speed Payback",
   "cat": "racing",
   "desc": "سباقات سيارات وقصة انتقام",
+  "size": 17.9,
   "img": "img/games/nfs-payback.jpg"
  },
  {
@@ -60,6 +68,7 @@
   "title": "Moto Racer 4",
   "cat": "racing",
   "desc": "سباقات دراجات على الأسفلت والتراب",
+  "size": 2.9,
   "img": "img/games/moto-racer-4.jpg"
  },
  {
@@ -67,6 +76,7 @@
   "title": "Call of Duty: Black Ops III",
   "cat": "shooter",
   "desc": "شوتر حربي مع طور الزومبي",
+  "size": 43,
   "img": "img/games/cod-bo3.jpg"
  },
  {
@@ -74,6 +84,7 @@
   "title": "PES 2018",
   "cat": "sports",
   "desc": "كرة قدم بتحكم كلاسيكي",
+  "size": 24.6,
   "img": "img/games/pes-2018.jpg"
  },
  {
@@ -81,6 +92,7 @@
   "title": "Battlefield V",
   "cat": "shooter",
   "desc": "الحرب العالمية الثانية ومعارك جماعية كبيرة",
+  "size": 50,
   "img": "img/games/battlefield-v.jpg"
  },
  {
@@ -88,6 +100,7 @@
   "title": "Paw Patrol: On a Roll!",
   "cat": "party",
   "desc": "ألعاب أطفال مع فرقة المخالب",
+  "size": 0.93,
   "img": "img/games/paw-patrol-on-a-roll.jpg"
  },
  {
@@ -95,6 +108,7 @@
   "title": "Mortal Kombat 11",
   "cat": "fighting",
   "desc": "قتال عنيف مع حركات قاضية",
+  "size": 43.4,
   "img": "img/games/mk11.jpg"
  },
  {
@@ -102,6 +116,7 @@
   "title": "Sekiro: Shadows Die Twice",
   "cat": "action",
   "desc": "أكشن ساموراي صعب يعتمد على الصد بالسيف",
+  "size": 12.5,
   "img": "img/games/sekiro.jpg"
  },
  {
@@ -109,6 +124,7 @@
   "title": "Crash Team Racing Nitro-Fueled",
   "cat": "racing",
   "desc": "سباقات كارت مع شخصيات كراش",
+  "size": 14.4,
   "img": "img/games/ctr-nitro-fueled.jpg"
  },
  {
@@ -116,6 +132,7 @@
   "title": "Need for Speed Heat",
   "cat": "racing",
   "desc": "سباقات ليلية ومطاردات شرطة",
+  "size": 35.1,
   "img": "img/games/nfs-heat.jpg"
  },
  {
@@ -123,6 +140,7 @@
   "title": "eFootball PES 2021 Season Update",
   "cat": "sports",
   "desc": "تحديث موسم كرة القدم",
+  "size": 35,
   "img": "img/games/pes-2021.jpg"
  },
  {
@@ -130,6 +148,7 @@
   "title": "Elden Ring",
   "cat": "action",
   "desc": "أكشن عالم مفتوح صعب من فروم سوفت",
+  "size": 44.9,
   "img": "img/games/elden-ring.jpg"
  },
  {
@@ -137,6 +156,7 @@
   "title": "Hollow Knight: Silksong",
   "cat": "indie",
   "desc": "مغامرات هورنت في عالم الحشرات",
+  "size": 4,
   "img": "img/games/silksong.jpg"
  },
  {
@@ -144,6 +164,7 @@
   "title": "Sonic X Shadow Generations",
   "cat": "indie",
   "desc": "منصات سريعة مع سونيك وشادو",
+  "size": 22.4,
   "img": "img/games/sonic-x-shadow.jpg"
  },
  {
@@ -151,6 +172,7 @@
   "title": "EA SPORTS FC 27",
   "cat": "sports",
   "desc": "كرة قدم بأندية وفرق عالمية",
+  "size": 42,
   "img": "img/games/fc-27.jpg"
  },
  {
@@ -158,6 +180,7 @@
   "title": "Detroit: Become Human",
   "cat": "action",
   "desc": "قصة تفاعلية قراراتها تغيّر النهاية",
+  "size": 41.4,
   "img": "img/games/detroit.jpg"
  },
  {
@@ -165,6 +188,7 @@
   "title": "Gang Beasts",
   "cat": "party",
   "desc": "عراك جماعي كوميدي بأجسام لينة",
+  "size": 1.8,
   "img": "img/games/gang-beasts.jpg"
  },
  {
@@ -172,6 +196,7 @@
   "title": "God of War",
   "cat": "action",
   "desc": "كريتوس وأتريوس في أساطير الشمال",
+  "size": 44.5,
   "img": "img/games/god-of-war-2018.jpg"
  },
  {
@@ -179,6 +204,7 @@
   "title": "Horizon Chase Turbo",
   "cat": "racing",
   "desc": "سباقات ريترو سريعة بأسلوب الثمانينات",
+  "size": 0.33,
   "img": "img/games/horizon-chase-turbo.jpg"
  },
  {
@@ -186,6 +212,7 @@
   "title": "INSIDE",
   "cat": "indie",
   "desc": "ألغاز ومغامرات غامضة بلا كلام",
+  "size": 1.9,
   "img": "img/games/inside.jpg"
  },
  {
@@ -193,6 +220,7 @@
   "title": "LEGO Marvel Super Heroes 2",
   "cat": "party",
   "desc": "مغامرات ليغو مع أبطال مارفل",
+  "size": 20.9,
   "img": "img/games/lego-marvel-2.jpg"
  },
  {
@@ -200,6 +228,7 @@
   "title": "Minecraft",
   "cat": "party",
   "desc": "بناء واستكشاف عالم مكعبات",
+  "size": 2.3,
   "img": "img/games/minecraft.jpg"
  },
  {
@@ -207,6 +236,7 @@
   "title": "Rayman Legends",
   "cat": "party",
   "desc": "منصات جماعية برسوم مرسومة",
+  "size": 7.9,
   "img": "img/games/rayman-legends.jpg"
  },
  {
@@ -214,6 +244,7 @@
   "title": "Pepsiman",
   "cat": "indie",
   "desc": "لعبة ريترو كلاسيك من زمن البلايستيشن الأول",
+  "size": 0.12,
   "img": "img/games/pepsiman.jpg"
  },
  {
@@ -221,6 +252,7 @@
   "title": "Call of Duty: Black Ops 4",
   "cat": "shooter",
   "desc": "شوتر متعدد اللاعبين وأطوار باتل رويال",
+  "size": 55,
   "img": "img/games/cod-bo4.jpg"
  },
  {
@@ -228,6 +260,7 @@
   "title": "Injustice 2",
   "cat": "fighting",
   "desc": "قتال أبطال دي سي",
+  "size": 27.8,
   "img": "img/games/injustice-2.jpg"
  },
  {
@@ -235,6 +268,7 @@
   "title": "The Last of Us Part I",
   "cat": "action",
   "desc": "قصة نجاة مؤثرة في النسخة المعاد بناؤها",
+  "size": 68,
   "img": "img/games/tlou-part-1.jpg"
  },
  {
@@ -242,6 +276,7 @@
   "title": "Assassin's Creed Unity",
   "cat": "ac",
   "desc": "أساسنز كريد في باريس وقت الثورة",
+  "size": 41,
   "img": "img/games/ac-unity.jpg"
  },
  {
@@ -249,6 +284,7 @@
   "title": "Sleeping Dogs",
   "cat": "action",
   "desc": "أكشن هونج كونج وقتال شوارع",
+  "size": 16.6,
   "img": "img/games/sleeping-dogs.jpg"
  },
  {
@@ -256,6 +292,7 @@
   "title": "Rocket League",
   "cat": "racing",
   "desc": "كرة قدم بالسيارات، أونلاين وجماعية",
+  "size": 18,
   "img": "img/games/rocket-league.jpg"
  },
  {
@@ -263,6 +300,7 @@
   "title": "Gran Turismo Sport",
   "cat": "racing",
   "desc": "محاكاة سباقات واقعية على حلبات عالمية",
+  "size": 102.5,
   "img": "img/games/gt-sport.jpg"
  },
  {
@@ -270,6 +308,7 @@
   "title": "Assassin's Creed Syndicate",
   "cat": "ac",
   "desc": "أساسنز كريد في لندن الفيكتورية",
+  "size": 38.2,
   "img": "img/games/ac-syndicate.jpg"
  },
  {
@@ -277,6 +316,7 @@
   "title": "Red Dead Redemption 2",
   "cat": "action",
   "desc": "الغرب الأمريكي، عالم مفتوح وقصة طويلة",
+  "size": 99,
   "img": "img/games/rdr2.jpg"
  },
  {
@@ -284,6 +324,7 @@
   "title": "TEKKEN 7",
   "cat": "fighting",
   "desc": "قتال شوارع في بطولة ملك القبضة الحديدية",
+  "size": 38.7,
   "img": "img/games/tekken-7.jpg"
  },
  {
@@ -291,6 +332,7 @@
   "title": "Shadow of the Tomb Raider",
   "cat": "action",
   "desc": "لارا كروفت في أدغال المايا",
+  "size": 28.4,
   "img": "img/games/shadow-tomb-raider.jpg"
  },
  {
@@ -298,6 +340,7 @@
   "title": "Ghost of Tsushima",
   "cat": "action",
   "desc": "ساموراي في جزيرة تسوشيما",
+  "size": 35.1,
   "img": "img/games/ghost-of-tsushima.jpg"
  },
  {
@@ -305,6 +348,7 @@
   "title": "Assassin's Creed Valhalla",
   "cat": "ac",
   "desc": "فايكنج في إنجلترا القديمة",
+  "size": 67,
   "img": "img/games/ac-valhalla.jpg"
  },
  {
@@ -312,6 +356,7 @@
   "title": "Minecraft Dungeons",
   "cat": "party",
   "desc": "دنجن كراولر عائلي بأسلوب ماينكرافت",
+  "size": 4.2,
   "img": "img/games/minecraft-dungeons.jpg"
  },
  {
@@ -319,6 +364,7 @@
   "title": "God of War Ragnarök",
   "cat": "action",
   "desc": "نهاية أساطير الشمال مع كريتوس وأتريوس",
+  "size": 106.8,
   "img": "img/games/gow-ragnarok.jpg"
  },
  {
@@ -326,6 +372,7 @@
   "title": "EA SPORTS FC 26",
   "cat": "sports",
   "desc": "كرة قدم بأندية وفرق عالمية",
+  "size": 81.3,
   "img": "img/games/fc-26.jpg"
  }
 ]

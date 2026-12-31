@@ -141,7 +141,9 @@ $('#form').addEventListener('submit', async e=>{
     await ghPut(imgPath, imageData.base64, 'add cover: ' + title, existingImg && existingImg.sha);
     log('✓ الصورة اتحفظت', 'ok');
     /* 3. data */
+    const sizeVal = parseFloat($('#size').value.replace(/[^0-9.]/g,''));
     const entry = { id, title, cat, desc, img:'img/games/' + id + '.jpg' };
+    if(!isNaN(sizeVal)) entry.size = sizeVal;
     let games = [];
     let sha = null;
     const cur = await ghGet(apiPath('games.json'));
@@ -169,7 +171,7 @@ $('#copyBtn').addEventListener('click', async ()=>{
   const catSel = $('#cat').value;
   const newcat = $('#newcat').value.trim();
   const payload = {
-    game: { id, title, cat: (catSel==='__new__' ? newcat : (CATS.find(c=>c.id===catSel)||{}).name) || newcat, desc: $('#desc').value.trim(), img:'img/games/'+id+'.jpg' },
+    game: { id, title, cat: (catSel==='__new__' ? newcat : (CATS.find(c=>c.id===catSel)||{}).name) || newcat, desc: $('#desc').value.trim(), size: parseFloat($('#size').value) || null, img:'img/games/'+id+'.jpg' },
     imageBase64: imageData.base64.slice(0,80) + '… (' + Math.round(imageData.base64.length*0.75/1024) + ' KB)'
   };
   lastPayload = payload;
