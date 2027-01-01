@@ -8,12 +8,57 @@
   <meta name="theme-color" content="#0E7C66">
   <title>BARBER BOOK</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <style>
     html, body { height: 100%; margin: 0; padding: 0; background: #F4F6F8; }
     flutter-view, flt-glass-pane { position: fixed; inset: 0; width: 100%; height: 100%; }
   </style>
 </head>
 <body>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // CanvasKit comes from Google's CDN when it answers quickly, because there
+    // it is compressed and about 1.5 MB instead of the 6.8 MB copy that has to
+    // ship with the app. When the CDN is blocked, slow to answer, or the phone
+    // is offline, the app falls back to that local copy: slower, never broken.
+    (function () {
+      var CDN = 'https://www.gstatic.com/flutter-canvaskit/cb4b5fff73850b2e42bd4de7cb9a4310a78ac40d/';
+      var LOCAL = 'canvaskit/';
+      var started = false;
+      function start(base) {
+        if (started) return;
+        started = true;
+        // The bootstrap reads the switch above; this stays for clarity only.
+        var script = document.createElement('script');
+        script.src = 'flutter_bootstrap.js';
+        script.async = true;
+        document.body.appendChild(script);
+      }
+      var settled = false;
+      // Read by the patched bootstrap: true means take CanvasKit from the copy
+      // that ships with the app instead of Google's CDN.
+      window.__bbLocalCanvasKit = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        window.__bbLocalCanvasKit = true;
+        start(LOCAL);
+      }, 2500);
+      fetch(CDN + 'canvaskit.js', { mode: 'cors', cache: 'force-cache' })
+        .then(function (response) {
+          if (!response.ok) throw new Error('cdn');
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          start(CDN);
+        })
+        .catch(function () {
+          if (settled) return;
+          settled = true;
+          window.__bbLocalCanvasKit = true;
+          clearTimeout(timer);
+          start(LOCAL);
+        });
+    })();
+  </script>
 </body>
 </html>
