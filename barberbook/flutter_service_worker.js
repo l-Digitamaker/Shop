@@ -3,8 +3,7 @@ const MANIFEST = 'flutter-app-manifest';
 const TEMP = 'flutter-temp-cache';
 const CACHE_NAME = 'flutter-app-cache';
 
-const RESOURCES = {"favicon.png": "5dcef449791fa27946b3d35ad8803796",
-"canvaskit/chromium/canvaskit.js.symbols": "e115ddcfad5f5b98a90e389433606502",
+const RESOURCES = {"canvaskit/chromium/canvaskit.js.symbols": "e115ddcfad5f5b98a90e389433606502",
 "canvaskit/chromium/canvaskit.js": "b7ba6d908089f706772b2007c37e6da4",
 "canvaskit/chromium/canvaskit.wasm": "ea5ab288728f7200f398f60089048b48",
 "canvaskit/canvaskit.js.symbols": "efc2cd87d1ff6c586b7d4c7083063a40",
@@ -15,7 +14,7 @@ const RESOURCES = {"favicon.png": "5dcef449791fa27946b3d35ad8803796",
 "canvaskit/canvaskit.js": "26eef3024dbc64886b7f48e1b6fb05cf",
 "canvaskit/canvaskit.wasm": "e7602c687313cfac5f495c5eac2fb324",
 "version.json": "9ade360e9d3027f6c178245d98cac78b",
-"flutter_bootstrap.js": "840b558c5b88883dae2f06495694c60d",
+"flutter_bootstrap.js": "369de128d5e7c95ec12c486a7c7d68a6",
 "assets/NOTICES": "de445fbd96ae217ad8f13d29ce03d6eb",
 "assets/packages/flutter_map/lib/assets/flutter_map_logo.png": "208d63cc917af9713fc9572bd5c09362",
 "assets/FontManifest.json": "88120c3f907e7b2bed6171a54ebd844f",
@@ -27,14 +26,9 @@ const RESOURCES = {"favicon.png": "5dcef449791fa27946b3d35ad8803796",
 "assets/assets/fonts/Cairo-Regular.ttf": "c228825587a552227c744967f7c27d21",
 "assets/AssetManifest.bin": "8de2afadd84480cef08a8aa80764862e",
 "assets/AssetManifest.bin.json": "64bc341a9a0bd6d815b29ce217bef38e",
-"index.html": "508fbd022c6ef061fc93b46ffa77a4b0",
-"/": "508fbd022c6ef061fc93b46ffa77a4b0",
-"manifest.json": "d6424da844fcb1502043d36c31aac210",
+"index.html": "775d3ea2ac8d1895b2fde7ccfbe99a33",
+"/": "775d3ea2ac8d1895b2fde7ccfbe99a33",
 "main.dart.js": "637c1757f4ed6aa110d125bce6d9550e",
-"icons/Icon-192.png": "ac9a721a12bbc803b44f645561ecb1e1",
-"icons/Icon-maskable-512.png": "301a7604d45b3e739efc881eb04896ea",
-"icons/Icon-maskable-192.png": "c457ef57daa1d16f64b27b786ec2ea3c",
-"icons/Icon-512.png": "96e752610906ba2a93c65f8abe1645f1",
 "flutter.js": "4b2350e14c6650ba82871f60906437ea"};
 // The application shell files that are downloaded before a service worker can
 // start.
